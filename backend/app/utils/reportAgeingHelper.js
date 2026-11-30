@@ -299,11 +299,23 @@ async function buildLineManagerAgeingMatrix(jobs, pool, user = null) {
       return [];
     }
 
-    // Recipient manager ke under aane wale pure chain ke sabhi staff IDs
-    const subIds = getSubtree(user.id);
+    // Recipient manager ke under aane wale pure subordinates hierarchy chain ke staff IDs (Manager khud count nahi hoga)
+    const subIds = new Set();
+    const queue = [...directSubs];
+    directSubs.forEach(d => subIds.add(d));
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      const direct = tree[cur] || [];
+      for (const d of direct) {
+        if (!subIds.has(d)) {
+          subIds.add(d);
+          queue.push(d);
+        }
+      }
+    }
     const subNames = new Set(Array.from(subIds).map(id => staffIdToName[id]).filter(Boolean));
 
-    // Combine all jobs where user or any subordinate in the chain is AM, Allocated, or Reviewer
+    // Combine all jobs where any subordinate in the hierarchy chain is AM, Allocated, or Reviewer
     combinedJobs = jobs.filter(j => {
       const am = (j['Account Manager'] || j.account_manager_name || '').trim().toLowerCase();
       const al = (j['Allocated To'] || j.allocated_name || '').trim().toLowerCase();
