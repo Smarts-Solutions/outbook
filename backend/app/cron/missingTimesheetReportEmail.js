@@ -399,10 +399,7 @@ parentPort.on("message", async (rows) => {
                 const excelBuffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
                 // --- 7. Prepare Email Content ---
-                // TODO: REVERT THIS AFTER TESTING
-                // Override email for testing purposes
-                // let toEmail = user.staff_email;
-                let toEmail = "shaktijatpnp09@gmail.com"; // row.staff_email;
+                let toEmail = row.staff_email;
                 let subjectEmail = `Missing Timesheet Report - ${lastWeekStr}`;
                 const filename = `MissingTimesheetReport_${shortLastWeekStr}.xlsx`;
 

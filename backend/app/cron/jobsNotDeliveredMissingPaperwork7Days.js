@@ -3,6 +3,7 @@ const pool = require('../config/database');
 const { parentPort } = require("worker_threads");
 const { commonEmail } = require("../utils/commonEmail");
 const xlsx = require('xlsx');
+const { createSummaryWorksheet, createLineManagerWorksheet } = require("../utils/reportAgeingHelper");
 const { logEmail } = require("../utils/emailLogger");
 
 const convertDate = (date) => {
@@ -30,7 +31,7 @@ const formatCSV = (value) => {
   return cleanStr;
 };
 
-const generateExcelDataAndBuffer = async (result) => {
+const generateExcelDataAndBuffer = async (result, user = null, fullResult = null) => {
     let jobsData = [];
     let reviewCountMap = {};
 
@@ -120,9 +121,20 @@ const generateExcelDataAndBuffer = async (result) => {
     const wb = xlsx.utils.book_new();
 
     // Add Summary tab FIRST
-    const wsSummary = xlsx.utils.json_to_sheet(summaryData.length ? summaryData : [{"Message": "No missing logs found"}]);
+    const wsSummary = jobsData.length 
+      ? createSummaryWorksheet(summaryData, jobsData) 
+      : xlsx.utils.json_to_sheet([{"Message": "No missing logs found"}]);
     xlsx.utils.book_append_sheet(wb, wsSummary, "Summary");
     
+    // Line Manager Wise Tab (Agar user Line Manager hai ya Admin hai, pure system pool se hierarchy scan hogi)
+    const poolForLM = (fullResult && fullResult.length > 0) ? fullResult : jobsData;
+    if (poolForLM.length > 0) {
+      const wsLineManager = await createLineManagerWorksheet(poolForLM, pool, user);
+      if (wsLineManager) {
+        xlsx.utils.book_append_sheet(wb, wsLineManager, "Line Manager Wise");
+      }
+    }
+
     // Add Jobs tab SECOND
     const wsJobs = xlsx.utils.json_to_sheet(jobsData.length ? jobsData : [{"Message": "No jobs found"}]);
     xlsx.utils.book_append_sheet(wb, wsJobs, "Missing Paperwork 7 Days");
@@ -243,9 +255,18 @@ parentPort.on("message", async (rows) => {
 
         /* 👉 NON ADMIN USER (unless they created a matching job, in which case they get the full report) */
         if (![1, 2, 8].includes(user.role_id) && !user.is_job_creator) {
-          const res = await otherUserDataGet(user);
-          if (!res.status) return;
-          finalReport = res.report;
+          const res = await otherUserDataGet(user, adminReport.jobsData);
+          if (res && res.status && res.report) {
+            finalReport = res.report;
+          } else {
+            // Check if user has Line Manager hierarchy jobs in the system pool
+            const wsLineManager = await createLineManagerWorksheet(adminReport.jobsData, pool, user);
+            if (!wsLineManager) {
+              return; // Neither personal jobs nor LM hierarchy jobs
+            }
+            // Generate report with empty personal jobs and LM hierarchy tab
+            finalReport = await generateExcelDataAndBuffer([], user, adminReport.jobsData);
+          }
         }
 
         let toEmail = user.staff_email;
@@ -300,7 +321,7 @@ parentPort.on("message", async (rows) => {
 });
 
 
-async function otherUserDataGet(row) {
+async function otherUserDataGet(row, fullResult = null) {
   const query = `
         SELECT 
         jobs.id AS id,
@@ -377,7 +398,7 @@ async function otherUserDataGet(row) {
   const [result] = await pool.execute(query);
 
   if (result && result.length > 0) {
-    let report = await generateExcelDataAndBuffer(result);
+    let report = await generateExcelDataAndBuffer(result, row, fullResult);
     return { status: true, report };
   } else {
     return { status: false };
