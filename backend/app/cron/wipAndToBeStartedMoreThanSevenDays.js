@@ -3,7 +3,7 @@ const { parentPort } = require("worker_threads");
 const { commonEmail } = require("../utils/commonEmail");
 const { logEmail } = require("../utils/emailLogger");
 const xlsx = require('xlsx');
-const { createSummaryWorksheet } = require("../utils/reportAgeingHelper");
+const { createSummaryWorksheet, createLineManagerWorksheet } = require("../utils/reportAgeingHelper");
 
 /* ---------------- HELPERS ---------------- */
 
@@ -176,8 +176,15 @@ parentPort.on("message", async (rows) => {
         /* 👉 NON ADMIN USER */
         if (![1, 2, 8].includes(user.role_id)) {
           const res = await otherUserDataGet(user);
-          if (!res.status) return;
-          finalJobData = res.jobDataList;
+          finalJobData = (res && res.status && res.jobDataList) ? res.jobDataList : [];
+        }
+
+        // Line Manager Wise Tab (Agar user Line Manager hai ya Admin hai, pure system pool se hierarchy scan hogi)
+        const wsLineManager = await createLineManagerWorksheet(jobDataList, pool, user);
+
+        // Agar user ki khud ki bhi 0 jobs hain aur unke Line Manager tab me bhi 0 jobs hain (wsLineManager null hai), tab return karein
+        if (finalJobData.length === 0 && !wsLineManager) {
+          return;
         }
 
         let toEmail = user?.staff_email;
@@ -215,6 +222,11 @@ parentPort.on("message", async (rows) => {
         // Customer Wise Tab (Summary ke baad Customer Wise distribution)
         const wsCustomerSummary = createSummaryWorksheet(summaryData, finalJobData, { groupBy: 'customer' });
         xlsx.utils.book_append_sheet(wb, wsCustomerSummary, "Customer Wise");
+
+        // Line Manager Wise Tab (Agar user Line Manager hai ya Admin hai, pure system pool se hierarchy scan hogi)
+        if (wsLineManager) {
+          xlsx.utils.book_append_sheet(wb, wsLineManager, "Line Manager Wise");
+        }
 
         xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(finalJobData), "WIP Not Updated 7 Days");
 

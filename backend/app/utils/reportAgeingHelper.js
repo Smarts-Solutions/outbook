@@ -252,28 +252,6 @@ async function buildLineManagerAgeingMatrix(jobs, pool, user = null) {
     return [];
   }
 
-  // Extract month info from jobs
-  const monthColsMap = {};
-  jobs.forEach(job => {
-    const rawDate = job['Job Received On'] || job.job_received_on || job.date_received_on;
-    const ym = parseYearMonth(rawDate);
-    if (ym) {
-      const { year, monthIdx, sortKey } = ym;
-      const label = `${MONTH_NAMES[monthIdx]} - ${year}`;
-      if (!monthColsMap[sortKey]) {
-        monthColsMap[sortKey] = { sortKey, label };
-      }
-    }
-  });
-
-  const sortedMonthKeys = Object.keys(monthColsMap)
-    .map(Number)
-    .sort((a, b) => b - a);
-
-  if (sortedMonthKeys.length === 0) {
-    return [];
-  }
-
   // Fetch line managers, staffs, and active managers
   const [lms] = await pool.query('SELECT lm.staff_to, lm.staff_by FROM line_managers lm');
   const [allStaffs] = await pool.query('SELECT id, CONCAT(first_name, " ", last_name) as name FROM staffs');
@@ -312,51 +290,21 @@ async function buildLineManagerAgeingMatrix(jobs, pool, user = null) {
 
   const isAdmin = !user || [1, 2, 8].includes(user.role_id) || user.is_job_creator;
 
-  let targetMgrs = activeMgrs;
+  let combinedJobs = [];
+
   if (!isAdmin) {
-    const userSubtree = getSubtree(user.id);
-    targetMgrs = activeMgrs.filter(m => userSubtree.has(m.id));
-    // Ensure the recipient manager themselves is present at top
-    if (!targetMgrs.some(m => m.id === user.id)) {
-      const uStaff = allStaffs.find(s => s.id === user.id);
-      if (uStaff) {
-        targetMgrs.unshift({ id: user.id, name: uStaff.name });
-      }
+    // Agar user kisi ka bhi line manager nahi hai, toh ye tab nahi dikhegi
+    const directSubs = tree[user.id] || [];
+    if (directSubs.length === 0) {
+      return [];
     }
-  }
 
-  if (!targetMgrs || targetMgrs.length === 0) {
-    return [];
-  }
-
-  const targetMgrSet = new Set(targetMgrs.map(m => m.id));
-
-  // Determine root managers among target managers
-  const childOfTarget = new Set();
-  targetMgrs.forEach(m => {
-    const subs = tree[m.id] || [];
-    subs.forEach(sid => {
-      if (targetMgrSet.has(sid)) childOfTarget.add(sid);
-    });
-  });
-
-  const rootMgrs = targetMgrs.filter(m => !childOfTarget.has(m.id));
-  rootMgrs.sort((a, b) => a.name.localeCompare(b.name));
-
-  const rows = [];
-  const visited = new Set();
-
-  function renderManagerHierarchyBlock(mgrId, depth) {
-    visited.add(mgrId);
-    const m = targetMgrs.find(x => x.id === mgrId);
-    if (!m) return;
-
-    // Subtree staff names for combined hierarchy calculation
-    const subIds = getSubtree(mgrId);
+    // Recipient manager ke under aane wale pure chain ke sabhi staff IDs
+    const subIds = getSubtree(user.id);
     const subNames = new Set(Array.from(subIds).map(id => staffIdToName[id]).filter(Boolean));
 
-    // Combined jobs for this manager's entire hierarchy
-    const combinedJobs = jobs.filter(j => {
+    // Combine all jobs where user or any subordinate in the chain is AM, Allocated, or Reviewer
+    combinedJobs = jobs.filter(j => {
       const am = (j['Account Manager'] || j.account_manager_name || '').trim().toLowerCase();
       const al = (j['Allocated To'] || j.allocated_name || '').trim().toLowerCase();
       const rev = (j['Reviewer Name'] || j.reviewer_name || '').trim().toLowerCase();
@@ -365,89 +313,102 @@ async function buildLineManagerAgeingMatrix(jobs, pool, user = null) {
              (al && al !== '-' && subNames.has(al)) ||
              (rev && rev !== '-' && subNames.has(rev));
     });
-
-    if (combinedJobs.length > 0) {
-      const prefix = depth > 0 ? '    '.repeat(depth) + '└─ ' : '';
-      const sectionTitle = `Line Manager: ${prefix}${m.name}`;
-
-      // Section title header row
-      rows.push([sectionTitle]);
-
-      // Status aggregation
-      const statusMap = {};
-      const colTotals = new Array(sortedMonthKeys.length).fill(0);
-      let totalCount = 0;
-
-      combinedJobs.forEach(j => {
-        const st = (j['Status'] || j.status || ' - ').trim();
-        if (!statusMap[st]) statusMap[st] = { total: 0, byMonth: {} };
-        statusMap[st].total++;
-        totalCount++;
-
-        const rawDate = j['Job Received On'] || j.job_received_on || j.date_received_on;
-        const ym = parseYearMonth(rawDate);
-        if (ym) {
-          statusMap[st].byMonth[ym.sortKey] = (statusMap[st].byMonth[ym.sortKey] || 0) + 1;
-        }
-      });
-
-      const sortedStatuses = Object.keys(statusMap).sort((a, b) => a.localeCompare(b));
-      const isSingleStatus = sortedStatuses.length <= 1;
-
-      // Table Header: Status, Grand Total (Status Wise) [or Grand Total if single status], Month columns...
-      const statusTotalColName = isSingleStatus ? "Grand Total" : "Grand Total (Status Wise)";
-      const header = ["Status", statusTotalColName];
-      sortedMonthKeys.forEach(k => {
-        header.push(monthColsMap[k].label);
-      });
-      rows.push(header);
-
-      // Status rows
-      sortedStatuses.forEach(st => {
-        const item = statusMap[st];
-        const monthCounts = [];
-        sortedMonthKeys.forEach((k, colIdx) => {
-          const c = item.byMonth[k] || 0;
-          monthCounts.push(c > 0 ? c : "-");
-          colTotals[colIdx] += c;
-        });
-        rows.push([st, item.total, ...monthCounts]);
-      });
-
-      // Bottom Grand Total row: only add if multiple statuses
-      if (!isSingleStatus) {
-        const bottomRow = ["Grand Total (Month Wise)", totalCount];
-        colTotals.forEach(val => {
-          bottomRow.push(val > 0 ? val : "-");
-        });
-        rows.push(bottomRow);
-      }
-
-      // Blank line separator between managers
-      rows.push([]);
-    }
-
-    // Children managers in hierarchy
-    const children = (tree[mgrId] || []).filter(cid => targetMgrSet.has(cid));
-    children.sort((a, b) => {
-      const ma = targetMgrs.find(x => x.id === a);
-      const mb = targetMgrs.find(x => x.id === b);
-      return (ma ? ma.name : '').localeCompare(mb ? mb.name : '');
+  } else {
+    // Admin case: Kisi bhi active manager ke chain ki saari jobs ko single table me merge karega
+    const allMgrSubIds = new Set();
+    activeMgrs.forEach(m => {
+      const sIds = getSubtree(m.id);
+      sIds.forEach(id => allMgrSubIds.add(id));
     });
+    const allMgrSubNames = new Set(Array.from(allMgrSubIds).map(id => staffIdToName[id]).filter(Boolean));
 
-    children.forEach(cid => {
-      if (!visited.has(cid)) {
-        renderManagerHierarchyBlock(cid, depth + 1);
-      }
+    combinedJobs = jobs.filter(j => {
+      const am = (j['Account Manager'] || j.account_manager_name || '').trim().toLowerCase();
+      const al = (j['Allocated To'] || j.allocated_name || '').trim().toLowerCase();
+      const rev = (j['Reviewer Name'] || j.reviewer_name || '').trim().toLowerCase();
+
+      return (am && am !== '-' && allMgrSubNames.has(am)) ||
+             (al && al !== '-' && allMgrSubNames.has(al)) ||
+             (rev && rev !== '-' && allMgrSubNames.has(rev));
     });
   }
 
-  rootMgrs.forEach(r => renderManagerHierarchyBlock(r.id, 0));
-  targetMgrs.forEach(m => {
-    if (!visited.has(m.id)) {
-      renderManagerHierarchyBlock(m.id, 0);
+  if (combinedJobs.length === 0) {
+    return [];
+  }
+
+  // Extract month info ONLY from combinedJobs (taaki jis month me koi job nahi hai wo column na bane)
+  const monthColsMap = {};
+  combinedJobs.forEach(job => {
+    const rawDate = job['Job Received On'] || job.job_received_on || job.date_received_on;
+    const ym = parseYearMonth(rawDate);
+    if (ym) {
+      const { year, monthIdx, sortKey } = ym;
+      const label = `${MONTH_NAMES[monthIdx]} - ${year}`;
+      if (!monthColsMap[sortKey]) {
+        monthColsMap[sortKey] = { sortKey, label };
+      }
     }
   });
+
+  const sortedMonthKeys = Object.keys(monthColsMap)
+    .map(Number)
+    .sort((a, b) => b - a);
+
+  if (sortedMonthKeys.length === 0) {
+    return [];
+  }
+
+  // Single clean Status-wise & Month-wise table exactly like Image 1 (Summary Tab)
+  const statusMap = {};
+  const colTotals = new Array(sortedMonthKeys.length).fill(0);
+  let totalCount = 0;
+
+  combinedJobs.forEach(j => {
+    const st = (j['Status'] || j.status || ' - ').trim();
+    if (!statusMap[st]) statusMap[st] = { total: 0, byMonth: {} };
+    statusMap[st].total++;
+    totalCount++;
+
+    const rawDate = j['Job Received On'] || j.job_received_on || j.date_received_on;
+    const ym = parseYearMonth(rawDate);
+    if (ym) {
+      statusMap[st].byMonth[ym.sortKey] = (statusMap[st].byMonth[ym.sortKey] || 0) + 1;
+    }
+  });
+
+  const sortedStatuses = Object.keys(statusMap).sort((a, b) => a.localeCompare(b));
+  const isSingleStatus = sortedStatuses.length <= 1;
+
+  const rows = [];
+  // Header Row: Status, Grand Total (Status Wise), Nov - 2026, Oct - 2026, ...
+  const statusTotalColName = isSingleStatus ? "Grand Total" : "Grand Total (Status Wise)";
+  const header = ["Status", statusTotalColName];
+  sortedMonthKeys.forEach(k => {
+    header.push(monthColsMap[k].label);
+  });
+  rows.push(header);
+
+  // Status rows
+  sortedStatuses.forEach(st => {
+    const item = statusMap[st];
+    const monthCounts = [];
+    sortedMonthKeys.forEach((k, colIdx) => {
+      const c = item.byMonth[k] || 0;
+      monthCounts.push(c > 0 ? c : "-");
+      colTotals[colIdx] += c;
+    });
+    rows.push([st, item.total, ...monthCounts]);
+  });
+
+  // Bottom Grand Total row: Grand Total (Month Wise)
+  if (!isSingleStatus) {
+    const bottomRow = ["Grand Total (Month Wise)", totalCount];
+    colTotals.forEach(val => {
+      bottomRow.push(val > 0 ? val : "-");
+    });
+    rows.push(bottomRow);
+  }
 
   return rows;
 }
@@ -474,14 +435,16 @@ function createSummaryWorksheet(summaryData, finalJobData, options = {}) {
 }
 
 /**
- * Creates Line Manager Wise Data worksheet
+ * Creates Line Manager Wise Data worksheet.
+ * Returns null if the user is not a line manager or has no line manager data,
+ * so caller can skip appending the sheet.
  */
 async function createLineManagerWorksheet(finalJobData, pool, user = null) {
   const matrix = await buildLineManagerAgeingMatrix(finalJobData, pool, user);
   if (matrix && matrix.length > 0) {
     return xlsx.utils.aoa_to_sheet(matrix);
   }
-  return xlsx.utils.aoa_to_sheet([["Line Manager", "Grand Total (Manager Wise)"], ["No data to display", "-"]]);
+  return null;
 }
 
 module.exports = {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import Swal from "sweetalert2";
-import { Send, CheckCircle2, RefreshCw, FileText, UserCheck } from "lucide-react";
+import Select from "react-select";
+import { Send, RefreshCw, FileText } from "lucide-react";
 import { SEND_TRIGGER_TEST, GET_TRIGGER_STAFF_LIST } from "../../../Services/TriggerTest/triggerTestService";
 
 const AVAILABLE_REPORTS = [
@@ -72,10 +73,9 @@ const TriggerReportTest = () => {
 
   const [email, setEmail] = useState(staffDetails?.email);
   const [reportType, setReportType] = useState("all");
-  const [staffEmail, setStaffEmail] = useState("");
+  const [selectedStaff, setSelectedStaff] = useState(null);
   const [staffList, setStaffList] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [dispatchResults, setDispatchResults] = useState([]);
 
   useEffect(() => {
     const fetchStaffs = async () => {
@@ -104,17 +104,16 @@ const TriggerReportTest = () => {
     }
 
     setLoading(true);
-    setDispatchResults([]);
 
     try {
       const activeToken = getRawToken();
+      const staffEmailVal = selectedStaff?.value || "";
       const res = await SEND_TRIGGER_TEST(
-        { email: email.trim(), reportType, staffEmail: staffEmail.trim() },
+        { email: email.trim(), reportType, staffEmail: staffEmailVal.trim() },
         activeToken
       );
 
       if (res?.status) {
-        setDispatchResults(res?.data || []);
         Swal.fire({
           icon: "success",
           title: "Report Triggered!",
@@ -180,36 +179,30 @@ const TriggerReportTest = () => {
                     <span>
                       Generate Report for Specific Staff <span className="text-muted fw-normal">(Optional)</span>
                     </span>
-                    {staffEmail && (
+                    {selectedStaff && (
                       <button
                         type="button"
                         className="btn btn-link btn-sm p-0 text-decoration-none text-danger"
                         style={{ fontSize: "12px" }}
-                        onClick={() => setStaffEmail("")}
+                        onClick={() => setSelectedStaff(null)}
                       >
                         Reset to Super Admin (All Data)
                       </button>
                     )}
                   </label>
-                  <div className="input-group">
-                    <input
-                      type="text"
-                      className="form-control"
-                      list="staffEmailOptions"
-                      placeholder="Search or select staff email (or leave empty for All Data)..."
-                      value={staffEmail}
-                      onChange={(e) => setStaffEmail(e.target.value)}
-                    />
-                    <datalist id="staffEmailOptions">
-                      {staffList.map((s) => (
-                        <option
-                          key={s.id}
-                          value={s.email}
-                          label={`${s.staff_fullname} (${s.role_name})`}
-                        />
-                      ))}
-                    </datalist>
-                  </div>
+                  <Select
+                    className="basic-single"
+                    classNamePrefix="react-select"
+                    isClearable
+                    isSearchable
+                    placeholder="Search or select staff..."
+                    options={staffList.map((s) => ({
+                      value: s.email,
+                      label: `${s.staff_fullname} (${s.email}) - ${s.role_name}`,
+                    }))}
+                    value={selectedStaff}
+                    onChange={(selected) => setSelectedStaff(selected)}
+                  />
                   <div className="form-text text-muted" style={{ fontSize: "12px" }}>
                     Select a staff member whose perspective report you want to view, or leave empty for Super Admin full company report.
                   </div>
@@ -321,37 +314,6 @@ const TriggerReportTest = () => {
                 </button>
               </div>
             </form>
-
-            {/* Results */}
-            {dispatchResults && dispatchResults.length > 0 && (
-              <div className="mt-4 pt-3 border-top">
-                <h5 className="fw-bold mb-3 text-dark d-flex align-items-center gap-2">
-                  <CheckCircle2 size={18} className="text-success" /> Dispatch Status
-                </h5>
-                <div className="table-responsive">
-                  <table className="table table-bordered table-striped align-middle mb-0">
-                    <thead className="table-light">
-                      <tr>
-                        <th>Report Name</th>
-                        <th style={{ width: "120px" }} className="text-center">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {dispatchResults.map((item, idx) => (
-                        <tr key={idx}>
-                          <td className="fw-medium">{item.name}</td>
-                          <td className="text-center">
-                            <span className="badge bg-success px-2 py-1">
-                              <CheckCircle2 size={13} className="me-1" /> {item.status || "Initiated"}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
           </div>
         </div>
       </div>
