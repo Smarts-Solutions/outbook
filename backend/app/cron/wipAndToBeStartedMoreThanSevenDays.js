@@ -3,7 +3,7 @@ const { parentPort } = require("worker_threads");
 const { commonEmail } = require("../utils/commonEmail");
 const { logEmail } = require("../utils/emailLogger");
 const xlsx = require('xlsx');
-const { createSummaryWorksheet } = require("../utils/reportAgeingHelper");
+const { createSummaryWorksheet, createLineManagerWorksheet } = require("../utils/reportAgeingHelper");
 
 /* ---------------- HELPERS ---------------- */
 
@@ -211,6 +211,8 @@ parentPort.on("message", async (rows) => {
         const wb = xlsx.utils.book_new();
         const wsSummary = createSummaryWorksheet(summaryData, finalJobData, { groupBy: 'status' });
         xlsx.utils.book_append_sheet(wb, wsSummary, "Summary");
+        const wsLineManagerSummary = await createLineManagerWorksheet(finalJobData, pool, user);
+        xlsx.utils.book_append_sheet(wb, wsLineManagerSummary, "Line Manager Wise Data");
         const wsCustomerSummary = createSummaryWorksheet(summaryData, finalJobData, { groupBy: 'customer' });
         xlsx.utils.book_append_sheet(wb, wsCustomerSummary, "Customer Wise Data");
         xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(finalJobData), "WIP Not Updated 7 Days");

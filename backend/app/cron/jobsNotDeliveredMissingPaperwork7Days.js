@@ -4,7 +4,7 @@ const { parentPort } = require("worker_threads");
 const { commonEmail } = require("../utils/commonEmail");
 const xlsx = require('xlsx');
 const { logEmail } = require("../utils/emailLogger");
-const { createSummaryWorksheet } = require("../utils/reportAgeingHelper");
+const { createSummaryWorksheet, createLineManagerWorksheet } = require("../utils/reportAgeingHelper");
 
 const convertDate = (date) => {
   if ([null, undefined, ''].includes(date)) {
@@ -31,7 +31,7 @@ const formatCSV = (value) => {
   return cleanStr;
 };
 
-const generateExcelDataAndBuffer = async (result) => {
+const generateExcelDataAndBuffer = async (result, user = null) => {
     let jobsData = [];
     let reviewCountMap = {};
 
@@ -123,6 +123,10 @@ const generateExcelDataAndBuffer = async (result) => {
     // Add Summary tab FIRST
     const wsSummary = createSummaryWorksheet(summaryData, jobsData, { groupBy: 'status' });
     xlsx.utils.book_append_sheet(wb, wsSummary, "Summary");
+
+    // Add Line Manager Wise Data tab
+    const wsLineManagerSummary = await createLineManagerWorksheet(jobsData, pool, user);
+    xlsx.utils.book_append_sheet(wb, wsLineManagerSummary, "Line Manager Wise Data");
     
     // Add Jobs tab SECOND
     const wsJobs = xlsx.utils.json_to_sheet(jobsData.length ? jobsData : [{"Message": "No jobs found"}]);
@@ -378,7 +382,7 @@ async function otherUserDataGet(row) {
   const [result] = await pool.execute(query);
 
   if (result && result.length > 0) {
-    let report = await generateExcelDataAndBuffer(result);
+    let report = await generateExcelDataAndBuffer(result, row);
     return { status: true, report };
   } else {
     return { status: false };

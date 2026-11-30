@@ -234,6 +234,228 @@ function buildCustomerAgeingMatrix(jobs) {
 }
 
 /**
+ * Builds Line Manager Hierarchy Ageing Matrix:
+ * Groups jobs by Line Manager Hierarchy.
+ * For each manager, combines all jobs where the manager or ANY of their subordinate staff
+ * (down the line) is the Account Manager, Allocated Staff, or Reviewer.
+ * Renders a clean status-wise ageing table for each manager with their combined hierarchy data:
+ * 
+ * Account Manager / Line Manager: Sonu Kumar
+ * Status | Grand Total (Status Wise) | May-26 | Apr-26 | ...
+ * Completed - Completed | 28 | 5 | 2 | ...
+ * WIP - Processing | 34 | 29 | 5 | ...
+ * Grand Total (Month Wise) | 177 | 61 | 32 | ...
+ * 
+ * If a recipient user is provided (non-admin), renders their hierarchy table (combining their jobs + their subordinate managers/staff).
+ * If admin, renders each active manager's hierarchy status table in tree order.
+ */
+async function buildLineManagerAgeingMatrix(jobs, pool, user = null) {
+  if (!jobs || !Array.isArray(jobs) || jobs.length === 0) {
+    return [];
+  }
+
+  // Extract month info from jobs
+  const monthColsMap = {};
+  jobs.forEach(job => {
+    const rawDate = job['Job Received On'] || job.job_received_on || job.date_received_on;
+    const ym = parseYearMonth(rawDate);
+    if (ym) {
+      const { year, monthIdx, sortKey } = ym;
+      const shortYr = String(year).slice(-2);
+      const label = `${MONTH_NAMES[monthIdx]}-${shortYr}`;
+      if (!monthColsMap[sortKey]) {
+        monthColsMap[sortKey] = { sortKey, label };
+      }
+    }
+  });
+
+  const sortedMonthKeys = Object.keys(monthColsMap)
+    .map(Number)
+    .sort((a, b) => b - a);
+
+  if (sortedMonthKeys.length === 0) {
+    return [];
+  }
+
+  // Fetch line managers, staffs, and active managers
+  const [lms] = await pool.query('SELECT lm.staff_to, lm.staff_by FROM line_managers lm');
+  const [allStaffs] = await pool.query('SELECT id, CONCAT(first_name, " ", last_name) as name FROM staffs');
+  const [activeMgrs] = await pool.query('SELECT lm.staff_to as id, CONCAT(s.first_name, " ", s.last_name) as name FROM line_managers lm JOIN staffs s ON lm.staff_to = s.id WHERE s.status = "1" AND s.is_disable = "0" GROUP BY lm.staff_to ORDER BY s.first_name');
+
+  // Build tree
+  const tree = {};
+  lms.forEach(r => {
+    if (r.staff_to !== r.staff_by) {
+      if (!tree[r.staff_to]) tree[r.staff_to] = [];
+      tree[r.staff_to].push(r.staff_by);
+    }
+  });
+
+  function getSubtree(mgrId) {
+    const subs = new Set();
+    const queue = [mgrId];
+    subs.add(mgrId);
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      const direct = tree[cur] || [];
+      for (const d of direct) {
+        if (!subs.has(d)) {
+          subs.add(d);
+          queue.push(d);
+        }
+      }
+    }
+    return subs;
+  }
+
+  const staffIdToName = {};
+  allStaffs.forEach(s => {
+    staffIdToName[s.id] = (s.name || '').trim().toLowerCase();
+  });
+
+  const isAdmin = !user || [1, 2, 8].includes(user.role_id) || user.is_job_creator;
+
+  let targetMgrs = activeMgrs;
+  if (!isAdmin) {
+    const userSubtree = getSubtree(user.id);
+    targetMgrs = activeMgrs.filter(m => userSubtree.has(m.id));
+    // Ensure the recipient manager themselves is present at top
+    if (!targetMgrs.some(m => m.id === user.id)) {
+      const uStaff = allStaffs.find(s => s.id === user.id);
+      if (uStaff) {
+        targetMgrs.unshift({ id: user.id, name: uStaff.name });
+      }
+    }
+  }
+
+  if (!targetMgrs || targetMgrs.length === 0) {
+    return [];
+  }
+
+  const targetMgrSet = new Set(targetMgrs.map(m => m.id));
+
+  // Determine root managers among target managers
+  const childOfTarget = new Set();
+  targetMgrs.forEach(m => {
+    const subs = tree[m.id] || [];
+    subs.forEach(sid => {
+      if (targetMgrSet.has(sid)) childOfTarget.add(sid);
+    });
+  });
+
+  const rootMgrs = targetMgrs.filter(m => !childOfTarget.has(m.id));
+  rootMgrs.sort((a, b) => a.name.localeCompare(b.name));
+
+  const rows = [];
+  const visited = new Set();
+
+  function renderManagerHierarchyBlock(mgrId, depth) {
+    visited.add(mgrId);
+    const m = targetMgrs.find(x => x.id === mgrId);
+    if (!m) return;
+
+    // Subtree staff names for combined hierarchy calculation
+    const subIds = getSubtree(mgrId);
+    const subNames = new Set(Array.from(subIds).map(id => staffIdToName[id]).filter(Boolean));
+
+    // Combined jobs for this manager's entire hierarchy
+    const combinedJobs = jobs.filter(j => {
+      const am = (j['Account Manager'] || j.account_manager_name || '').trim().toLowerCase();
+      const al = (j['Allocated To'] || j.allocated_name || '').trim().toLowerCase();
+      const rev = (j['Reviewer Name'] || j.reviewer_name || '').trim().toLowerCase();
+
+      return (am && am !== '-' && subNames.has(am)) ||
+             (al && al !== '-' && subNames.has(al)) ||
+             (rev && rev !== '-' && subNames.has(rev));
+    });
+
+    if (combinedJobs.length > 0) {
+      const prefix = depth > 0 ? '    '.repeat(depth) + '└─ ' : '';
+      const sectionTitle = `Line Manager: ${prefix}${m.name}`;
+
+      // Section title header row
+      rows.push([sectionTitle]);
+
+      // Status aggregation
+      const statusMap = {};
+      const colTotals = new Array(sortedMonthKeys.length).fill(0);
+      let totalCount = 0;
+
+      combinedJobs.forEach(j => {
+        const st = (j['Status'] || j.status || ' - ').trim();
+        if (!statusMap[st]) statusMap[st] = { total: 0, byMonth: {} };
+        statusMap[st].total++;
+        totalCount++;
+
+        const rawDate = j['Job Received On'] || j.job_received_on || j.date_received_on;
+        const ym = parseYearMonth(rawDate);
+        if (ym) {
+          statusMap[st].byMonth[ym.sortKey] = (statusMap[st].byMonth[ym.sortKey] || 0) + 1;
+        }
+      });
+
+      const sortedStatuses = Object.keys(statusMap).sort((a, b) => a.localeCompare(b));
+      const isSingleStatus = sortedStatuses.length <= 1;
+
+      // Table Header: Status, Grand Total (Status Wise) [or Grand Total if single status], Month columns...
+      const statusTotalColName = isSingleStatus ? "Grand Total" : "Grand Total (Status Wise)";
+      const header = ["Status", statusTotalColName];
+      sortedMonthKeys.forEach(k => {
+        header.push(monthColsMap[k].label);
+      });
+      rows.push(header);
+
+      // Status rows
+      sortedStatuses.forEach(st => {
+        const item = statusMap[st];
+        const monthCounts = [];
+        sortedMonthKeys.forEach((k, colIdx) => {
+          const c = item.byMonth[k] || 0;
+          monthCounts.push(c > 0 ? c : "-");
+          colTotals[colIdx] += c;
+        });
+        rows.push([st, item.total, ...monthCounts]);
+      });
+
+      // Bottom Grand Total row: only add if multiple statuses
+      if (!isSingleStatus) {
+        const bottomRow = ["Grand Total (Month Wise)", totalCount];
+        colTotals.forEach(val => {
+          bottomRow.push(val > 0 ? val : "-");
+        });
+        rows.push(bottomRow);
+      }
+
+      // Blank line separator between managers
+      rows.push([]);
+    }
+
+    // Children managers in hierarchy
+    const children = (tree[mgrId] || []).filter(cid => targetMgrSet.has(cid));
+    children.sort((a, b) => {
+      const ma = targetMgrs.find(x => x.id === a);
+      const mb = targetMgrs.find(x => x.id === b);
+      return (ma ? ma.name : '').localeCompare(mb ? mb.name : '');
+    });
+
+    children.forEach(cid => {
+      if (!visited.has(cid)) {
+        renderManagerHierarchyBlock(cid, depth + 1);
+      }
+    });
+  }
+
+  rootMgrs.forEach(r => renderManagerHierarchyBlock(r.id, 0));
+  targetMgrs.forEach(m => {
+    if (!visited.has(m.id)) {
+      renderManagerHierarchyBlock(m.id, 0);
+    }
+  });
+
+  return rows;
+}
+
+/**
  * Creates Summary worksheet with:
  * Simple, descending-month ageing table with horizontal & vertical Grand Totals
  * (Status / Customer, Grand Total, and month-wise columns)
@@ -254,8 +476,21 @@ function createSummaryWorksheet(summaryData, finalJobData, options = {}) {
   return xlsx.utils.aoa_to_sheet([["No data to display"]]);
 }
 
+/**
+ * Creates Line Manager Wise Data worksheet
+ */
+async function createLineManagerWorksheet(finalJobData, pool, user = null) {
+  const matrix = await buildLineManagerAgeingMatrix(finalJobData, pool, user);
+  if (matrix && matrix.length > 0) {
+    return xlsx.utils.aoa_to_sheet(matrix);
+  }
+  return xlsx.utils.aoa_to_sheet([["Line Manager", "Grand Total (Manager Wise)"], ["No data to display", "-"]]);
+}
+
 module.exports = {
   buildStatusAgeingMatrix,
   buildCustomerAgeingMatrix,
-  createSummaryWorksheet
+  buildLineManagerAgeingMatrix,
+  createSummaryWorksheet,
+  createLineManagerWorksheet
 };
