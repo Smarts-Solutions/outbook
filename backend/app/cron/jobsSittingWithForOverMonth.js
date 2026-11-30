@@ -121,7 +121,7 @@ parentPort.on("message", async (rows) => {
         WHERE
         customers.status = '1'
         AND jobs.date_received_on <= NOW() - INTERVAL 1 MONTH
-        AND jobs.status_type NOT IN (6,7,8,15,17,18,19,20)
+        AND jobs.status_type NOT IN (6,7,17,18,19,20)
         GROUP BY jobs.id
         ORDER BY 
           jobs.id DESC;
@@ -345,7 +345,7 @@ async function otherUserDataGet(row) {
         customers.status = '1'
         AND (
         jobs.date_received_on <= NOW() - INTERVAL 1 MONTH
-        AND jobs.status_type NOT IN (6,7,8,15,17,18,19,20)
+        AND jobs.status_type NOT IN (6,7,17,18,19,20)
         )
         AND assigned_jobs_staff_view.staff_id = ${row?.id}  AND (
             assigned_jobs_staff_view.source != 'assign_customer_service' COLLATE utf8mb4_unicode_ci
