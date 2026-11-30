@@ -288,7 +288,7 @@ async function buildLineManagerAgeingMatrix(jobs, pool, user = null) {
     staffIdToName[s.id] = (s.name || '').trim().toLowerCase();
   });
 
-  const isAdmin = !user || [1, 2, 8].includes(user.role_id) || user.is_job_creator;
+  const isAdmin = !user || [1, 2, 8].includes(user.role_id);
 
   let combinedJobs = [];
 
