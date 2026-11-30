@@ -4,7 +4,6 @@ const { parentPort } = require("worker_threads");
 const { commonEmail } = require("../utils/commonEmail");
 const { logEmail } = require("../utils/emailLogger");
 const xlsx = require('xlsx');
-const { createSummaryWorksheet, createLineManagerWorksheet } = require("../utils/reportAgeingHelper");
 const convertDate = (date) => {
   if ([null, undefined, ''].includes(date)) {
     return "-";
@@ -120,7 +119,7 @@ parentPort.on("message", async (rows) => {
         WHERE 
         customers.status = '1' AND DATE(jobs.date_received_on) <= NOW() - INTERVAL 14 DAY
         AND DATE(jobs.date_received_on) <= NOW()
-        AND jobs.status_type NOT IN (6,7,8,15,17,18,19,20)
+        AND jobs.status_type NOT IN (6,7,17,18,19,20)
         GROUP BY jobs.id
         ORDER BY 
           jobs.id DESC;
@@ -230,10 +229,7 @@ parentPort.on("message", async (rows) => {
         const shortDateStr = `Week ${weekNum} Month ${monthNum} Year ${yearNum}`;
 
         const wb = xlsx.utils.book_new();
-        const wsSummary = createSummaryWorksheet(summaryData, finalJobData, { groupBy: 'status' });
-        xlsx.utils.book_append_sheet(wb, wsSummary, "Summary");
-        const wsLineManagerSummary = await createLineManagerWorksheet(finalJobData, pool, user);
-        xlsx.utils.book_append_sheet(wb, wsLineManagerSummary, "Line Manager Wise Data");
+        xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(summaryData), "Summary");
         xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(finalJobData), "Not Delivered 14 Days");
 
         const excelBuffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
@@ -345,7 +341,7 @@ async function otherUserDataGet(row) {
         AND (
         DATE(jobs.date_received_on) <= NOW() - INTERVAL 14 DAY
         AND DATE(jobs.date_received_on) <= NOW()
-        AND jobs.status_type NOT IN (6,7,8,15,17,18,19,20)
+        AND jobs.status_type NOT IN (6,7,17,18,19,20)
         )
         AND assigned_jobs_staff_view.staff_id = ${row?.id}  
         AND (

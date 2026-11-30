@@ -4,7 +4,6 @@ const { parentPort } = require("worker_threads");
 const { commonEmail } = require("../utils/commonEmail");
 const { logEmail } = require("../utils/emailLogger");
 const xlsx = require('xlsx');
-const { createSummaryWorksheet, createLineManagerWorksheet } = require("../utils/reportAgeingHelper");
 const convertDate = (date) => {
   if ([null, undefined, ""].includes(date)) {
     return "-";
@@ -118,7 +117,6 @@ parentPort.on("message", async (rows) => {
         LEFT JOIN
         drafts ON drafts.job_id = jobs.id
         WHERE customers.status = '1' AND jobs.expected_delivery_date <> jobs.expected_delivery_date_old
-        AND jobs.status_type NOT IN (8,15)
         GROUP BY jobs.id
         ORDER BY 
           jobs.id DESC;
@@ -219,10 +217,7 @@ parentPort.on("message", async (rows) => {
         const shortDateStr = `Week ${weekNum} Month ${monthNum} Year ${yearNum}`;
 
         const wb = xlsx.utils.book_new();
-        const wsSummary = createSummaryWorksheet(summaryData, finalJobData, { groupBy: 'status' });
-        xlsx.utils.book_append_sheet(wb, wsSummary, "Summary");
-        const wsLineManagerSummary = await createLineManagerWorksheet(finalJobData, pool, user);
-        xlsx.utils.book_append_sheet(wb, wsLineManagerSummary, "Line Manager Wise Data");
+        xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(summaryData), "Summary");
         xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(finalJobData), "Expected Date Changed");
 
         const excelBuffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
@@ -334,7 +329,7 @@ async function otherUserDataGet(row) {
         LEFT JOIN
         drafts ON drafts.job_id = jobs.id
         WHERE customers.status = '1'
-        AND (jobs.expected_delivery_date <> jobs.expected_delivery_date_old AND jobs.status_type NOT IN (8,15))
+        AND (jobs.expected_delivery_date <> jobs.expected_delivery_date_old)
         AND assigned_jobs_staff_view.staff_id = ${row?.id}  AND (
             assigned_jobs_staff_view.source != 'assign_customer_service' COLLATE utf8mb4_unicode_ci
             OR jobs.service_id = assigned_jobs_staff_view.service_id_assign
