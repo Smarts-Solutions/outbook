@@ -211,6 +211,11 @@ parentPort.on("message", async (rows) => {
         const wb = xlsx.utils.book_new();
         const wsSummary = createSummaryWorksheet(summaryData, finalJobData);
         xlsx.utils.book_append_sheet(wb, wsSummary, "Summary");
+
+        // Customer Wise Tab (Summary ke baad Customer Wise distribution)
+        const wsCustomerSummary = createSummaryWorksheet(summaryData, finalJobData, { groupBy: 'customer' });
+        xlsx.utils.book_append_sheet(wb, wsCustomerSummary, "Customer Wise");
+
         xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(finalJobData), "WIP Not Updated 7 Days");
 
         const excelBuffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
