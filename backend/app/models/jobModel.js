@@ -5954,9 +5954,6 @@ const copy_job = async (job) => {
     data.status_type = 1;
     data.job_id = job_id;
     data.status_updation_date = new Date();
-    if (StaffUserId) {
-      data.staff_created_id = StaffUserId;
-    }
 
     //Other Data Field
     data.expected_delivery_date = null;
