@@ -82,8 +82,7 @@ function buildStatusAgeingMatrix(jobs) {
 
     if (ym) {
       const { year, monthIdx, sortKey } = ym;
-      const shortYr = String(year).slice(-2);
-      const label = `${MONTH_NAMES[monthIdx]}-${shortYr}`; // e.g. Nov-26
+      const label = `${MONTH_NAMES[monthIdx]} - ${year}`; // e.g. Oct - 2026
 
       if (!monthColsMap[sortKey]) {
         monthColsMap[sortKey] = { sortKey, label };
@@ -172,8 +171,7 @@ function buildCustomerAgeingMatrix(jobs) {
 
     if (ym) {
       const { year, monthIdx, sortKey } = ym;
-      const shortYr = String(year).slice(-2);
-      const label = `${MONTH_NAMES[monthIdx]}-${shortYr}`; // e.g. Nov-26
+      const label = `${MONTH_NAMES[monthIdx]} - ${year}`; // e.g. Oct - 2026
 
       if (!monthColsMap[sortKey]) {
         monthColsMap[sortKey] = { sortKey, label };
@@ -261,8 +259,7 @@ async function buildLineManagerAgeingMatrix(jobs, pool, user = null) {
     const ym = parseYearMonth(rawDate);
     if (ym) {
       const { year, monthIdx, sortKey } = ym;
-      const shortYr = String(year).slice(-2);
-      const label = `${MONTH_NAMES[monthIdx]}-${shortYr}`;
+      const label = `${MONTH_NAMES[monthIdx]} - ${year}`;
       if (!monthColsMap[sortKey]) {
         monthColsMap[sortKey] = { sortKey, label };
       }

@@ -3,6 +3,7 @@ const pool = require('../config/database');
 const { parentPort } = require("worker_threads");
 const { commonEmail } = require("../utils/commonEmail");
 const xlsx = require('xlsx');
+const { createSummaryWorksheet } = require("../utils/reportAgeingHelper");
 const { logEmail } = require("../utils/emailLogger");
 
 const convertDate = (date) => {
@@ -120,7 +121,9 @@ const generateExcelDataAndBuffer = async (result) => {
     const wb = xlsx.utils.book_new();
 
     // Add Summary tab FIRST
-    const wsSummary = xlsx.utils.json_to_sheet(summaryData.length ? summaryData : [{"Message": "No missing logs found"}]);
+    const wsSummary = jobsData.length 
+      ? createSummaryWorksheet(summaryData, jobsData) 
+      : xlsx.utils.json_to_sheet([{"Message": "No missing logs found"}]);
     xlsx.utils.book_append_sheet(wb, wsSummary, "Summary");
     
     // Add Jobs tab SECOND
