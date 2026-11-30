@@ -176,8 +176,8 @@ parentPort.on("message", async (rows) => {
       try {
         let finalJobData = jobDataList;
 
-        /* 👉 NON ADMIN USER (unless they created a matching job, in which case they get the full report) */
-        if (![1, 2, 8].includes(user.role_id) && !user.is_job_creator) {
+        /* 👉 NON ADMIN USER */
+        if (![1, 2, 8].includes(user.role_id)) {
           const res = await otherUserDataGet(user);
           if (!res.status) return;
           finalJobData = res.jobDataList;

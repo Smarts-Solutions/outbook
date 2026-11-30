@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Swal from "sweetalert2";
-import { Send, CheckCircle2, RefreshCw, FileText } from "lucide-react";
-import { SEND_TRIGGER_TEST } from "../../../Services/TriggerTest/triggerTestService";
+import { Send, CheckCircle2, RefreshCw, FileText, UserCheck } from "lucide-react";
+import { SEND_TRIGGER_TEST, GET_TRIGGER_STAFF_LIST } from "../../../Services/TriggerTest/triggerTestService";
 
 const AVAILABLE_REPORTS = [
   {
@@ -70,10 +70,27 @@ const TriggerReportTest = () => {
     );
   }
 
-  const [email, setEmail] = useState(staffDetails?.email );
+  const [email, setEmail] = useState(staffDetails?.email);
   const [reportType, setReportType] = useState("all");
+  const [staffEmail, setStaffEmail] = useState("");
+  const [staffList, setStaffList] = useState([]);
   const [loading, setLoading] = useState(false);
   const [dispatchResults, setDispatchResults] = useState([]);
+
+  useEffect(() => {
+    const fetchStaffs = async () => {
+      try {
+        const activeToken = getRawToken();
+        const res = await GET_TRIGGER_STAFF_LIST(activeToken);
+        if (res?.status) {
+          setStaffList(res?.data || []);
+        }
+      } catch (e) {
+        console.error("Failed to load staff list for trigger test", e);
+      }
+    };
+    fetchStaffs();
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -92,7 +109,7 @@ const TriggerReportTest = () => {
     try {
       const activeToken = getRawToken();
       const res = await SEND_TRIGGER_TEST(
-        { email: email.trim(), reportType },
+        { email: email.trim(), reportType, staffEmail: staffEmail.trim() },
         activeToken
       );
 
@@ -137,22 +154,64 @@ const TriggerReportTest = () => {
         <div className="card border-0 shadow-sm rounded-3">
           <div className="card-body p-4">
             <form onSubmit={handleSubmit}>
-              {/* Recipient Email Row */}
-              <div className="row mb-4">
-                <div className="col-lg-6 col-md-8">
+              {/* Form Input Row (Recipient Email + Target Staff Perspective) */}
+              <div className="row g-3 mb-4">
+                {/* 1. Recipient Email */}
+                <div className="col-lg-6 col-md-6">
                   <label className="form-label fw-semibold text-dark">
-                    Recipient Email Address <span className="text-danger">*</span>
+                    Recipient Email Address (Delivery To) <span className="text-danger">*</span>
                   </label>
                   <input
                     type="email"
                     className="form-control"
-                    placeholder="Enter email"
+                    placeholder="Enter email (e.g. your email)"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
                   />
                   <div className="form-text text-muted" style={{ fontSize: "12px" }}>
-                    The selected report Excel attachment will be delivered to this address.
+                    The generated Excel report attachment will be delivered to this email.
+                  </div>
+                </div>
+
+                {/* 2. Target Staff Perspective */}
+                <div className="col-lg-6 col-md-6">
+                  <label className="form-label fw-semibold text-dark d-flex align-items-center justify-content-between">
+                    <span>
+                      Generate Report for Specific Staff <span className="text-muted fw-normal">(Optional)</span>
+                    </span>
+                    {staffEmail && (
+                      <button
+                        type="button"
+                        className="btn btn-link btn-sm p-0 text-decoration-none text-danger"
+                        style={{ fontSize: "12px" }}
+                        onClick={() => setStaffEmail("")}
+                      >
+                        Reset to Super Admin (All Data)
+                      </button>
+                    )}
+                  </label>
+                  <div className="input-group">
+                    <input
+                      type="text"
+                      className="form-control"
+                      list="staffEmailOptions"
+                      placeholder="Search or select staff email (or leave empty for All Data)..."
+                      value={staffEmail}
+                      onChange={(e) => setStaffEmail(e.target.value)}
+                    />
+                    <datalist id="staffEmailOptions">
+                      {staffList.map((s) => (
+                        <option
+                          key={s.id}
+                          value={s.email}
+                          label={`${s.staff_fullname} (${s.role_name})`}
+                        />
+                      ))}
+                    </datalist>
+                  </div>
+                  <div className="form-text text-muted" style={{ fontSize: "12px" }}>
+                    Select a staff member whose perspective report you want to view, or leave empty for Super Admin full company report.
                   </div>
                 </div>
               </div>

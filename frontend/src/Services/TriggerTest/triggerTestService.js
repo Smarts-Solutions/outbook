@@ -28,3 +28,17 @@ export const GET_TRIGGER_TEST_LIST = async (token) => {
     return error?.response?.data || { status: false, message: error.message };
   }
 };
+
+export const GET_TRIGGER_STAFF_LIST = async (token) => {
+  try {
+    const res = await axios.get(`${base_url}triggerTest/staffs`, {
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: token,
+      },
+    });
+    return res?.data;
+  } catch (error) {
+    return error?.response?.data || { status: false, message: error.message };
+  }
+};
