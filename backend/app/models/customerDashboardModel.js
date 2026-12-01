@@ -1706,6 +1706,9 @@ const customerJobAction = async (dashboard) => {
       data.status_type = 1;
       data.job_id = nextJobId;
       data.status_updation_date = new Date();
+      if (StaffUserId) {
+        data.staff_created_id = StaffUserId;
+      }
       data.filing_Companies_required = "0";
       data.filing_Companies_date = null;
       data.filing_hmrc_required = "0";
