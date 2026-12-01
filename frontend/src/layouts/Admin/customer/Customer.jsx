@@ -144,26 +144,30 @@ const Customer = () => {
     {
       name: "Account Manager",
       selector: (row) =>
-        row.account_manager_firstname + " " + row.account_manager_lastname,
+        [row.account_manager_firstname, row.account_manager_lastname]
+          .filter(Boolean)
+          .join(" ") || "-",
       sortable: true,
-      cell: (row) => (
-        <div
-          title={
-            row.account_manager_firstname + " " + row.account_manager_lastname
-          }
-          className="data-table-cell"
-          data-fulltext={
-            row.account_manager_firstname + " " + row.account_manager_lastname
-          }
-          style={{
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}
-        >
-          {row.account_manager_firstname + " " + row.account_manager_lastname}
-        </div>
-      ),
+      cell: (row) => {
+        const accountManager =
+          [row.account_manager_firstname, row.account_manager_lastname]
+            .filter(Boolean)
+            .join(" ") || "-";
+        return (
+          <div
+            title={accountManager}
+            className="data-table-cell"
+            data-fulltext={accountManager}
+            style={{
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            {accountManager}
+          </div>
+        );
+      },
     },
     {
       name: "Employee Id",
