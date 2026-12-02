@@ -962,7 +962,7 @@ const dueByReport = async (Report) => {
 };
 
 const reportCountJob = async (Report) => {
-  const { StaffUserId, job_ids, page = 1, limit = 10, search = "" } = Report;
+  const { StaffUserId, job_ids, page = 1, limit = 10, search = "", report_type } = Report;
   const offset = (page - 1) * (Number(limit) || 10);
 
   const cleaneJob_ids = job_ids ? job_ids.replace(/^,+|,+$/g, "") : "";
