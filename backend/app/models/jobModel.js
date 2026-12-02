@@ -6012,6 +6012,26 @@ const copy_job = async (job) => {
       data.processing_checklist_status = "0";
       data.reviewing_checklist_status = "0";
       data.checklist_modal_data = null;
+    } else {
+      // Only copy reviewer and allocated_to if the staff is currently active
+      if (data.reviewer) {
+        const [[activeReviewer]] = await pool.execute(
+          `SELECT id FROM staffs WHERE id = ? AND status = '1'`,
+          [data.reviewer]
+        );
+        if (!activeReviewer) {
+          data.reviewer = null;
+        }
+      }
+      if (data.allocated_to) {
+        const [[activeAllocated]] = await pool.execute(
+          `SELECT id FROM staffs WHERE id = ? AND status = '1'`,
+          [data.allocated_to]
+        );
+        if (!activeAllocated) {
+          data.allocated_to = null;
+        }
+      }
     }
 
 
@@ -6055,20 +6075,24 @@ const copy_job = async (job) => {
       );
     }
 
-    // insert job allocated staff
-    const [allocatedStaff] = await pool.execute(
-      `SELECT * FROM job_allowed_staffs WHERE job_id = ?`,
-      [id]
-    );
-
-    for (const staff of allocatedStaff) {
-      let job_id = insertId;
-      let staff_id = staff.staff_id;
-
-      await pool.execute(
-        `INSERT INTO job_allowed_staffs SET job_id = ?, staff_id = ?`,
-        [job_id, staff_id]
+    // insert job allocated staff (only active staff when copying processor/reviewer/checklist)
+    if (field) {
+      const [allocatedStaff] = await pool.execute(
+        `SELECT jas.staff_id FROM job_allowed_staffs jas
+         INNER JOIN staffs s ON jas.staff_id = s.id
+         WHERE jas.job_id = ? AND s.status = '1'`,
+        [id]
       );
+
+      for (const staff of allocatedStaff) {
+        let job_id = insertId;
+        let staff_id = staff.staff_id;
+
+        await pool.execute(
+          `INSERT INTO job_allowed_staffs SET job_id = ?, staff_id = ?`,
+          [job_id, staff_id]
+        );
+      }
     }
 
 
