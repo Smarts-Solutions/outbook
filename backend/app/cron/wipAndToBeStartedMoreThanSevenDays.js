@@ -10,7 +10,9 @@ const { createSummaryWorksheet, createLineManagerWorksheet } = require("../utils
 const convertDate = (date) => {
   if (!date) return "-";
   const d = new Date(date);
-  return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  return `${day}/${month}/${d.getFullYear()}`;
 };
 
 
