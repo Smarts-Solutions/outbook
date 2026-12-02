@@ -14,7 +14,7 @@ const convertDate = (date) => {
     let day = String(newDate.getDate()).padStart(2, '0');
     let month = String(newDate.getMonth() + 1).padStart(2, '0');
     let year = newDate.getFullYear();
-    return `${day}/${month}/${year}`;
+    return `${day}-${month}-${year}`;
   }
   return "-";
 };
