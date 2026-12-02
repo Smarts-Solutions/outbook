@@ -11,10 +11,8 @@ const convertDate = (date) => {
   }
   if (date) {
     let newDate = new Date(date);
-    let day = String(newDate.getDate()).padStart(2, '0');
-    let month = String(newDate.getMonth() + 1).padStart(2, '0');
-    let year = newDate.getFullYear();
-    return `${day}-${month}-${year}`;
+    if (isNaN(newDate.getTime())) return "-";
+    return new Date(newDate.getFullYear(), newDate.getMonth(), newDate.getDate());
   }
   return "-";
 }
@@ -237,7 +235,7 @@ parentPort.on("message", async (rows) => {
           xlsx.utils.book_append_sheet(wb, wsLineManager, "Line Manager Wise");
         }
 
-        xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(finalJobData), "Sitting Over A Month");
+        xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(finalJobData, { cellDates: true, dateNF: 'dd-mm-yyyy' }), "Sitting Over A Month");
 
         const excelBuffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 

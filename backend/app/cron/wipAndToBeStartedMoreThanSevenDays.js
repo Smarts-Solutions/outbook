@@ -10,9 +10,8 @@ const { createSummaryWorksheet, createLineManagerWorksheet } = require("../utils
 const convertDate = (date) => {
   if (!date) return "-";
   const d = new Date(date);
-  const day = String(d.getDate()).padStart(2, '0');
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  return `${day}-${month}-${d.getFullYear()}`;
+  if (isNaN(d.getTime())) return "-";
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 };
 
 
@@ -230,7 +229,7 @@ parentPort.on("message", async (rows) => {
           xlsx.utils.book_append_sheet(wb, wsLineManager, "Line Manager Wise");
         }
 
-        xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(finalJobData), "WIP Not Updated 7 Days");
+        xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(finalJobData, { cellDates: true, dateNF: 'dd-mm-yyyy' }), "WIP Not Updated 7 Days");
 
         const excelBuffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 

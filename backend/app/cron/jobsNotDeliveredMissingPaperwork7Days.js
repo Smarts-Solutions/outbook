@@ -12,10 +12,8 @@ const convertDate = (date) => {
   }
   if (date) {
     let newDate = new Date(date);
-    let day = String(newDate.getDate()).padStart(2, '0');
-    let month = String(newDate.getMonth() + 1).padStart(2, '0');
-    let year = newDate.getFullYear();
-    return `${day}-${month}-${year}`;
+    if (isNaN(newDate.getTime())) return "-";
+    return new Date(newDate.getFullYear(), newDate.getMonth(), newDate.getDate());
   }
   return "-";
 }
@@ -136,7 +134,7 @@ const generateExcelDataAndBuffer = async (result, user = null, fullResult = null
     }
 
     // Add Jobs tab SECOND
-    const wsJobs = xlsx.utils.json_to_sheet(jobsData.length ? jobsData : [{"Message": "No jobs found"}]);
+    const wsJobs = xlsx.utils.json_to_sheet(jobsData.length ? jobsData : [{"Message": "No jobs found"}], { cellDates: true, dateNF: 'dd-mm-yyyy' });
     xlsx.utils.book_append_sheet(wb, wsJobs, "Missing Paperwork 7 Days");
 
     const excelBuffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
