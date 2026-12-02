@@ -28,9 +28,19 @@ function parseYearMonth(dateVal) {
     } else if (trimmed.includes('-')) {
       const parts = trimmed.split('-');
       if (parts.length >= 3) {
-        let yr = parseInt(parts[0], 10);
-        const mo = parseInt(parts[1], 10) - 1;
-        const day = parseInt(parts[2].slice(0, 2), 10);
+        let yr, mo, day;
+        if (parts[0].length === 4) {
+          // YYYY-MM-DD
+          yr = parseInt(parts[0], 10);
+          mo = parseInt(parts[1], 10) - 1;
+          day = parseInt(parts[2].slice(0, 2), 10);
+        } else {
+          // DD-MM-YYYY
+          day = parseInt(parts[0], 10);
+          mo = parseInt(parts[1], 10) - 1;
+          yr = parseInt(parts[2].slice(0, 4), 10);
+          if (yr < 100) yr += 2000;
+        }
         d = new Date(yr, mo, day);
       }
     } else {
