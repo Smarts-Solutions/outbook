@@ -343,10 +343,13 @@ async function otherUserDataGet(row) {
         drafts ON drafts.job_id = jobs.id
         WHERE customers.status = '1'
         AND (jobs.expected_delivery_date <> jobs.expected_delivery_date_old)
-        AND assigned_jobs_staff_view.staff_id = ${row?.id}  AND (
+        AND (
+          (assigned_jobs_staff_view.staff_id = ${row?.id} AND (
             assigned_jobs_staff_view.source != 'assign_customer_service' COLLATE utf8mb4_unicode_ci
             OR jobs.service_id = assigned_jobs_staff_view.service_id_assign
-          )
+          ))
+          OR jobs.staff_created_id = ${row?.id}
+        )
         GROUP BY jobs.id
         ORDER BY 
           jobs.id DESC;
