@@ -1545,7 +1545,7 @@ const ClientList = () => {
             sweatalert
               .fire({
                 title: "Are you sure?",
-                text: "While copying this job, do you want to include the Processor, Reviewer, and Checklist details ?",
+                text: "While copying this job, do you want to include the Processor, Reviewer, Allocated to Others, and Checklist details ?",
                 icon: "warning",
                 showCancelButton: true,
                 confirmButtonColor: "#3085d6",
