@@ -218,7 +218,7 @@ const jobStatusReports = async (Report) => {
         DATE_FORMAT(queries.final_query_response_received_date, '%Y-%m-%d') AS final_query_response_received_date,
         DATE_FORMAT(drafts.draft_sent_on, '%Y-%m-%d') AS draft_sent_on,
         DATE_FORMAT(drafts.final_draft_sent_on, '%Y-%m-%d') AS final_draft_sent_on,
-        DATE_FORMAT(jobs.created_at, '%Y-%m-%d') AS job_received_on,
+        DATE_FORMAT(jobs.date_received_on, '%Y-%m-%d') AS job_received_on,
         staff_list.multiple_staff_names
       FROM jobs
       LEFT JOIN (
