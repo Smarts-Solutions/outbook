@@ -662,7 +662,21 @@ const ClientList = () => {
             showConfirmButton: false,
             timer: 1500,
           });
-          GetAllJobListByCustomer("", 1, pageSize, "");
+          if (clientDetailSingle.id) {
+            GetAllJobList(
+              clientDetailSingle.id,
+              currentPage,
+              pageSize,
+              searchTerm,
+            );
+          } else {
+            GetAllJobListByCustomer(
+              customerDetails.id || "",
+              currentPage,
+              pageSize,
+              searchTerm,
+            );
+          }
 
         } else {
           sweatalert.fire({
