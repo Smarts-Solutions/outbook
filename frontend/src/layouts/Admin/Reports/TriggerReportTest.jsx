@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import Swal from "sweetalert2";
 import Select from "react-select";
-import { Send, RefreshCw, FileText } from "lucide-react";
+import { Send, RefreshCw, FileText, Eye } from "lucide-react";
 import { SEND_TRIGGER_TEST, GET_TRIGGER_STAFF_LIST } from "../../../Services/TriggerTest/triggerTestService";
 
 const AVAILABLE_REPORTS = [
@@ -9,36 +9,43 @@ const AVAILABLE_REPORTS = [
     key: "wip_7_days",
     name: "Jobs in WIP or to be started - Status not updated in 7 days",
     desc: "WIP & To Be Started jobs with customer month-wise ageing",
+    info: "Tracks all jobs currently in 'WIP' or 'To Be Started' status whose status has not been updated for more than 7 days, grouped with customer month-wise ageing.",
   },
   {
     key: "sitting_over_month",
     name: "Jobs Sitting With Staff For Over Month",
     desc: "Jobs received over 30 days ago and still pending",
+    info: "Lists jobs that were received over 30 days ago and are still sitting pending with staff members without completion.",
   },
   {
     key: "not_delivered_14_days",
     name: "Jobs Not Delivered Within 14 Days",
     desc: "Jobs older than 14 days and not yet delivered",
+    info: "Identifies jobs that are older than 14 days from creation/receipt and have not yet been delivered to the customer.",
   },
   {
     key: "missing_paperwork_7_days",
     name: "Jobs Not Delivered Missing Paperwork 7 Days",
     desc: "Missing paperwork reviewed > 7 days ago",
+    info: "Highlights undelivered jobs where missing paperwork was reviewed more than 7 days ago and is still awaiting resolution.",
   },
   {
     key: "missing_paperwork_2_days",
     name: "Missing Paperwork In Max 2 Days",
     desc: "Missing paperwork pending review within 2 days",
+    info: "Shows jobs with missing paperwork that are pending review within a 2-day window so staff can follow up quickly.",
   },
   {
     key: "expected_delivery_date_changed",
     name: "Expected Delivery Date Changed Report",
     desc: "Jobs where expected delivery date has been modified",
+    info: "Reports all jobs where the expected delivery date has been modified, helping track deadline extensions and schedule changes.",
   },
   {
     key: "missing_timesheet",
     name: "Missing Timesheet Report",
     desc: "Staff who haven't submitted timesheets",
+    info: "Lists staff members who have not submitted their timesheets for the expected period.",
   },
 ];
 
@@ -145,13 +152,14 @@ const TriggerReportTest = () => {
         {/* Title */}
         <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
           <div className="tab-title">
-            <h3 className="mb-0 fw-bold">Trigger Reports Test</h3>
+            <h3 className="mb-0">Trigger Reports Test</h3>
           </div>
         </div>
 
         {/* Card */}
-        <div className="card border-0 shadow-sm rounded-3">
-          <div className="card-body p-4">
+        <div className="datatable-wrapper">
+          <div className="card border-0 shadow-sm rounded-3">
+            <div className="card-body p-4">
             <form onSubmit={handleSubmit}>
               {/* Form Input Row (Recipient Email + Target Staff Perspective) */}
               <div className="row g-3 mb-4">
@@ -202,6 +210,23 @@ const TriggerReportTest = () => {
                     }))}
                     value={selectedStaff}
                     onChange={(selected) => setSelectedStaff(selected)}
+                    styles={{
+                      control: (base, state) => ({
+                        ...base,
+                        borderColor: state.isFocused ? "#0dcaf0" : "#dee2e6",
+                        boxShadow: state.isFocused ? "0 0 0 0.2rem rgba(13, 202, 240, 0.25)" : "none",
+                        "&:hover": { borderColor: "#0dcaf0" },
+                      }),
+                      option: (base, state) => ({
+                        ...base,
+                        backgroundColor: state.isSelected
+                          ? "#0dcaf0"
+                          : state.isFocused
+                          ? "rgba(13, 202, 240, 0.12)"
+                          : "white",
+                        color: state.isSelected ? "#fff" : "#212529",
+                      }),
+                    }}
                   />
                   <div className="form-text text-muted" style={{ fontSize: "12px" }}>
                     Select a staff member whose perspective report you want to view, or leave empty for Super Admin full company report.
@@ -221,10 +246,14 @@ const TriggerReportTest = () => {
                     <div
                       className={`p-3 border rounded-3 d-flex align-items-center ${
                         reportType === "all"
-                          ? "border-primary bg-light"
+                          ? "border-info"
                           : "border-light-subtle bg-white"
                       }`}
-                      style={{ cursor: "pointer", transition: "all 0.2s" }}
+                      style={{
+                        cursor: "pointer",
+                        transition: "all 0.2s",
+                        backgroundColor: reportType === "all" ? "rgba(13, 202, 240, 0.08)" : undefined,
+                      }}
                       onClick={() => setReportType("all")}
                     >
                       <div className="form-check m-0 d-flex align-items-center w-100">
@@ -233,6 +262,10 @@ const TriggerReportTest = () => {
                           id="report_all"
                           name="reportSelect"
                           className="form-check-input me-3 mt-0"
+                          style={{
+                            borderColor: reportType === "all" ? "#0dcaf0" : undefined,
+                            backgroundColor: reportType === "all" ? "#0dcaf0" : undefined,
+                          }}
                           checked={reportType === "all"}
                           onChange={() => setReportType("all")}
                         />
@@ -241,7 +274,7 @@ const TriggerReportTest = () => {
                           className="form-check-label w-100"
                           style={{ cursor: "pointer" }}
                         >
-                          <div className="fw-bold text-dark">🌟 All Triggered Reports</div>
+                          <div className="fw-bold text-dark">All Triggered Reports</div>
                           <div className="text-muted" style={{ fontSize: "12px" }}>
                             Generates and dispatches all 7 triggered reports together
                           </div>
@@ -256,10 +289,14 @@ const TriggerReportTest = () => {
                       <div
                         className={`p-3 border rounded-3 d-flex align-items-center ${
                           reportType === r.key
-                            ? "border-primary bg-light"
+                            ? "border-info"
                             : "border-light-subtle bg-white"
                         }`}
-                        style={{ cursor: "pointer", transition: "all 0.2s" }}
+                        style={{
+                          cursor: "pointer",
+                          transition: "all 0.2s",
+                          backgroundColor: reportType === r.key ? "rgba(13, 202, 240, 0.08)" : undefined,
+                        }}
                         onClick={() => setReportType(r.key)}
                       >
                         <div className="form-check m-0 d-flex align-items-center w-100">
@@ -268,6 +305,10 @@ const TriggerReportTest = () => {
                             id={`report_${r.key}`}
                             name="reportSelect"
                             className="form-check-input me-3 mt-0"
+                            style={{
+                              borderColor: reportType === r.key ? "#0dcaf0" : undefined,
+                              backgroundColor: reportType === r.key ? "#0dcaf0" : undefined,
+                            }}
                             checked={reportType === r.key}
                             onChange={() => setReportType(r.key)}
                           />
@@ -276,9 +317,27 @@ const TriggerReportTest = () => {
                             className="form-check-label w-100"
                             style={{ cursor: "pointer" }}
                           >
-                            <div className="fw-semibold text-dark d-flex align-items-center">
-                              <FileText size={16} className="me-2 text-primary flex-shrink-0" />
-                              <span>{r.name}</span>
+                            <div className="fw-semibold text-dark d-flex align-items-center justify-content-between gap-2">
+                              <div className="d-flex align-items-center">
+                                <FileText size={16} className="me-2 text-info flex-shrink-0" />
+                                <span>{r.name}</span>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn btn-link p-0 text-info flex-shrink-0"
+                                title="View report details"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  Swal.fire({
+                                    icon: "info",
+                                    title: r.name,
+                                    text: r.info,
+                                    confirmButtonColor: "#0dcaf0",
+                                  });
+                                }}
+                              >
+                                <Eye size={16} />
+                              </button>
                             </div>
                             {r.desc && (
                               <div className="text-muted ms-4" style={{ fontSize: "12px" }}>
@@ -297,7 +356,7 @@ const TriggerReportTest = () => {
               <div className="pt-2">
                 <button
                   type="submit"
-                  className="btn btn-primary px-4 py-2 rounded-pill fw-semibold shadow-sm d-inline-flex align-items-center gap-2"
+                  className="btn btn-info text-white blue-btn px-4 py-2 rounded-pill fw-semibold shadow-sm d-inline-flex align-items-center gap-2"
                   disabled={loading}
                 >
                   {loading ? (
@@ -314,6 +373,7 @@ const TriggerReportTest = () => {
                 </button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       </div>
