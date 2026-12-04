@@ -753,9 +753,25 @@ const ClientList = () => {
                   timer: 1500,
                 });
 
-                type === "job"
-                  ? GetAllJobList(clientDetailSingle.id)
-                  : GetClientDetails(clientDetailSingle.id);
+                if (type === "job") {
+                  if (clientDetailSingle?.id) {
+                    GetAllJobList(
+                      clientDetailSingle.id,
+                      currentPage,
+                      pageSize,
+                      searchTerm,
+                    );
+                  } else {
+                    GetAllJobListByCustomer(
+                      customerDetails?.id,
+                      currentPage,
+                      pageSize,
+                      searchTerm,
+                    );
+                  }
+                } else {
+                  GetClientDetails(clientDetailSingle.id);
+                }
               } else {
                 sweatalert.fire({
                   title: "Failed",
