@@ -164,19 +164,19 @@ function JobCustomReport() {
             }
 
             if (item.filter_job_id && item.job_name) {
-              optionCacheRef.current[item.filter_job_id] = {
+              optionCacheRef.current[`job_${item.filter_job_id}`] = {
                 value: item.filter_job_id,
                 label: item.job_name,
               };
             }
             if (item.filter_customer_id && item.customer_name) {
-              optionCacheRef.current[item.filter_customer_id] = {
+              optionCacheRef.current[`customer_${item.filter_customer_id}`] = {
                 value: item.filter_customer_id,
                 label: item.customer_name,
               };
             }
             if (item.filter_client_id && item.client_name) {
-              optionCacheRef.current[item.filter_client_id] = {
+              optionCacheRef.current[`client_${item.filter_client_id}`] = {
                 value: item.filter_client_id,
                 label: item.client_name,
               };
@@ -1382,19 +1382,19 @@ function JobCustomReport() {
 
         // Populate optionCacheRef from selectedFilter row data
         if (selectedFilter.filter_job_id && selectedFilter.job_name) {
-          optionCacheRef.current[selectedFilter.filter_job_id] = {
+          optionCacheRef.current[`job_${selectedFilter.filter_job_id}`] = {
             value: selectedFilter.filter_job_id,
             label: selectedFilter.job_name,
           };
         }
         if (selectedFilter.filter_customer_id && selectedFilter.customer_name) {
-          optionCacheRef.current[selectedFilter.filter_customer_id] = {
+          optionCacheRef.current[`customer_${selectedFilter.filter_customer_id}`] = {
             value: selectedFilter.filter_customer_id,
             label: selectedFilter.customer_name,
           };
         }
         if (selectedFilter.filter_client_id && selectedFilter.client_name) {
-          optionCacheRef.current[selectedFilter.filter_client_id] = {
+          optionCacheRef.current[`client_${selectedFilter.filter_client_id}`] = {
             value: selectedFilter.filter_client_id,
             label: selectedFilter.client_name,
           };
@@ -1587,7 +1587,7 @@ function JobCustomReport() {
         response.data.forEach((item) => {
           jobToClientMap.current[item.job_id] = item.client_id;
           jobToCustomerMap.current[item.job_id] = item.customer_id;
-          optionCacheRef.current[item.job_id] = {
+          optionCacheRef.current[`job_${item.job_id}`] = {
             value: item.job_id,
             label: item.job_code_id,
           };
@@ -1713,7 +1713,7 @@ function JobCustomReport() {
             value: item.id,
             label: item.trading_name,
           };
-          optionCacheRef.current[item.id] = opt;
+          optionCacheRef.current[`customer_${item.id}`] = opt;
           return opt;
         });
 
@@ -1855,7 +1855,7 @@ function JobCustomReport() {
         const activeData = response.data.filter(item => item.status == 1);
         activeData.forEach((item) => {
           clientToCustomerMap.current[item.id] = item.customer_id;
-          optionCacheRef.current[item.id] = {
+          optionCacheRef.current[`client_${item.id}`] = {
             value: item.id,
             label: `${item.client_name} (${item.client_code})`,
           };
@@ -2110,7 +2110,7 @@ function JobCustomReport() {
               onMenuOpen={() => { if (jobOptions.length === 0) GetAllJobs({ searchValue: "", pageNo: 1, client_id: filters?.client_id || [], customer_id: filters?.customer_id || [] }); }}
               options={jobOptions}
               value={(Array.isArray(filters?.job_id) ? filters.job_id : (filters?.job_id ? [filters.job_id] : [])).map((id) =>
-                optionCacheRef.current[id] || { value: id, label: `Loading...` }
+                optionCacheRef.current[`job_${id}`] || { value: id, label: `Loading...` }
               )}
 
               onChange={(selectedOptions) => {
@@ -2165,7 +2165,7 @@ function JobCustomReport() {
               onMenuOpen={() => { if (customerAllData.length === 0) GetAllCustomer({ searchValue: "", pageNo: 1, job_id: filters?.job_id || [], client_id: filters?.client_id || [] }); }}
               options={customerAllData}
               value={(Array.isArray(filters?.customer_id) ? filters.customer_id : (filters?.customer_id ? [filters.customer_id] : [])).map((id) =>
-                optionCacheRef.current[id] || { value: id, label: `Loading...` }
+                optionCacheRef.current[`customer_${id}`] || { value: id, label: `Loading...` }
               )}
               // onChange={(selectedOptions) =>
               //   handleFilterChange({
@@ -2224,7 +2224,7 @@ function JobCustomReport() {
               onMenuOpen={() => { if (clientAllData.length === 0) GetAllClient({ searchValue: "", pageNo: 1, job_id: filters?.job_id || [], customer_id: filters?.customer_id || [] }); }}
               options={clientAllData}
               value={(Array.isArray(filters?.client_id) ? filters.client_id : (filters?.client_id ? [filters.client_id] : [])).map((id) =>
-                optionCacheRef.current[id] || { value: id, label: `Loading...` }
+                optionCacheRef.current[`client_${id}`] || { value: id, label: `Loading...` }
               )}
               // onChange={(selectedOptions) =>
               //   handleFilterChange({
