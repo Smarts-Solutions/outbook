@@ -1250,19 +1250,26 @@ const reportCountJob = async (Report) => {
         `;
       }
     } else {
-      filterCondition = `
-        AND (
-          (   
-           assigned_jobs_staff_view.staff_id IN (${LineManageStaffId})
-           OR jobs.staff_created_id IN(${LineManageStaffId})
-           OR clients.staff_created_id IN(${LineManageStaffId})
-          )
+      const managerStaffIds = LineManageStaffId.filter(
+        (id) => Number(id) !== Number(StaffUserId)
+      );
+      if (managerStaffIds.length === 0) {
+        filterCondition = " AND 1 = 0 ";
+      } else {
+        filterCondition = `
           AND (
-              assigned_jobs_staff_view.source != 'assign_customer_service' COLLATE utf8mb4_unicode_ci
-              OR jobs.service_id = assigned_jobs_staff_view.service_id_assign
-          )
-         )
-      `;
+            (   
+             assigned_jobs_staff_view.staff_id IN (${managerStaffIds})
+             OR jobs.staff_created_id IN(${managerStaffIds})
+             OR clients.staff_created_id IN(${managerStaffIds})
+            )
+            AND (
+                assigned_jobs_staff_view.source != 'assign_customer_service' COLLATE utf8mb4_unicode_ci
+                OR jobs.service_id = assigned_jobs_staff_view.service_id_assign
+            )
+           )
+        `;
+      }
     }
 
     const dataQuery = `
