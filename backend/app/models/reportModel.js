@@ -5053,18 +5053,64 @@ const getAllJobType = async (Report) => {
     }
   }
 
+  const customer_id = data?.filters?.customer_id;
+  const client_id = data?.filters?.client_id;
+  const service_id = data?.filters?.service_id;
+  const status_type_id = data?.filters?.status_type_id;
+
+  const hasOtherFilters =
+    (!["", null, undefined].includes(customer_id) && !(Array.isArray(customer_id) && customer_id.length === 0)) ||
+    (!["", null, undefined].includes(client_id) && !(Array.isArray(client_id) && client_id.length === 0)) ||
+    (!["", null, undefined].includes(service_id) && !(Array.isArray(service_id) && service_id.length === 0)) ||
+    (!["", null, undefined].includes(status_type_id) && !(Array.isArray(status_type_id) && status_type_id.length === 0));
+
   if (
     ["", null, undefined].includes(job_id) ||
     (Array.isArray(job_id) && job_id.length === 0)
   ) {
+    if (!hasOtherFilters) {
+      const query = `
+      SELECT  
+      id,
+      type
+      FROM
+      job_types
+      WHERE status = '1'
+      ORDER BY type ASC;
+      `;
+      const [result] = await pool.execute(query);
+      return { status: true, message: "Success.", data: result };
+    }
+
+    const filterWhere = [`job_types.status = '1'`];
+    if (!["", null, undefined].includes(customer_id) && !(Array.isArray(customer_id) && customer_id.length === 0)) {
+      const ids = Array.isArray(customer_id) ? customer_id : [customer_id];
+      filterWhere.push(`jobs.customer_id IN (${ids.join(",")})`);
+    }
+    if (!["", null, undefined].includes(client_id) && !(Array.isArray(client_id) && client_id.length === 0)) {
+      const ids = Array.isArray(client_id) ? client_id : [client_id];
+      filterWhere.push(`jobs.client_id IN (${ids.join(",")})`);
+    }
+    if (!["", null, undefined].includes(service_id) && !(Array.isArray(service_id) && service_id.length === 0)) {
+      const ids = Array.isArray(service_id) ? service_id : [service_id];
+      filterWhere.push(`jobs.service_id IN (${ids.join(",")})`);
+    }
+    if (!["", null, undefined].includes(status_type_id) && !(Array.isArray(status_type_id) && status_type_id.length === 0)) {
+      const ids = Array.isArray(status_type_id) ? status_type_id : [status_type_id];
+      filterWhere.push(`jobs.status_type IN (${ids.join(",")})`);
+    }
+
     const query = `
-    SELECT  
-    id,
-    type
-    FROM
-    job_types
-    WHERE status = '1'
-    ORDER BY type ASC;
+      SELECT
+      job_types.id,
+      job_types.type
+      FROM
+      job_types
+      JOIN
+      jobs ON jobs.job_type_id = job_types.id
+      WHERE ${filterWhere.join(" AND ")}
+      GROUP BY job_types.id
+      ORDER BY job_types.type ASC;
     `;
     const [result] = await pool.execute(query);
     return { status: true, message: "Success.", data: result };
@@ -5866,7 +5912,7 @@ const getJobCustomReport1 = async (Report) => {
     }
 
     if (orWhere.length) {
-      where.push(`(${orWhere.join(" OR ")})`);
+      where.push(`(${orWhere.join(" AND ")})`);
     }
 
     if (
@@ -7235,7 +7281,7 @@ const getJobCustomReport = async (Report) => {
     }
 
     if (orWhere.length) {
-      where.push(`(${orWhere.join(" OR ")})`);
+      where.push(`(${orWhere.join(" AND ")})`);
     }
 
     const conn = await pool.getConnection();
@@ -8842,7 +8888,7 @@ const getJobCustomReport2 = async (Report) => {
     }
 
     if (orWhere.length) {
-      where.push(`(${orWhere.join(" OR ")})`);
+      where.push(`(${orWhere.join(" AND ")})`);
     }
 
     const conn = await pool.getConnection();
