@@ -16,7 +16,24 @@ export const SubmitBilling = () => {
   const [editStatus, setEditStatus] = useState(editData?.status || null);
   const [submitStep, setSubmitStep] = useState(1);
 
+  // Active billing month: 20th of month M to 19th of month M+1 => billing month is M
+  const getActiveBillingMonth = () => {
+    const today = new Date();
+    let year = today.getFullYear();
+    let month = today.getMonth() + 1; // 1-12
+    if (today.getDate() < 20) {
+      month -= 1;
+      if (month === 0) {
+        month = 12;
+        year -= 1;
+      }
+    }
+    return `${year}-${String(month).padStart(2, "0")}`;
+  };
+  const activeBillingMonth = getActiveBillingMonth();
+
   // Form State
+  const [billingMonth, setBillingMonth] = useState("");
   const [practice, setPractice] = useState(
     editData?.customer_id
       ? {
@@ -1944,6 +1961,16 @@ export const SubmitBilling = () => {
   };
 
   const handleStep1Continue = () => {
+    if (!billingMonth) {
+      sweatalert.fire({
+        icon: "warning",
+        title: "Billing Period Required",
+        text: "Please select a Billing Period (Month) before continuing.",
+        confirmButtonColor: "#26bdf0",
+      });
+      return false;
+    }
+
     if (!practice || !practice.value) {
       sweatalert.fire({
         icon: "warning",
@@ -2086,9 +2113,47 @@ export const SubmitBilling = () => {
               {/* ================= STEP 1: Practice & Engagement ================= */}
               {submitStep === 1 && (
                 <div>
-                  <div className="row g-3 mb-4 align-items-end">
-                    {/* 1. Customer Name */}
-                    <div className="col-lg-6 col-md-6">
+                  <div className="row g-3 mb-4 align-items-start">
+                    {/* 1. Billing Period (Month) */}
+                    <div className="col-lg-4 col-md-4">
+                      <label className="form-label fw-medium">Billing Period (Month)</label>
+                      <input
+                        type="month"
+                        className="form-control shadow-sm rounded-pill"
+                        style={{ height: "38px" }}
+                        max={activeBillingMonth}
+                        value={billingMonth}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setBillingMonth(val);
+                          if (val) {
+                            const [yr, mo] = val.split("-");
+                            const monthNames = [
+                              "January", "February", "March", "April", "May", "June",
+                              "July", "August", "September", "October", "November", "December"
+                            ];
+                            const monthName = monthNames[parseInt(mo, 10) - 1] || "";
+                            setPeriodType("Month");
+                            setSubYear(yr);
+                            setSubMonth(monthName);
+                            setPeriodDate(`${monthName} ${yr}`);
+                          }
+                        }}
+                      />
+                      <small className="text-muted d-block mt-1" style={{ fontSize: "11px" }}>
+                        {(() => {
+                          const targetMonth = billingMonth || activeBillingMonth;
+                          const [yr, mo] = targetMonth.split("-").map(Number);
+                          const shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+                          const fullMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+                          const nextMo = mo === 12 ? 1 : mo + 1;
+                          return `Billing Period: ${fullMonths[mo - 1]} ${yr} (20 ${shortMonths[mo - 1]} – 19 ${shortMonths[nextMo - 1]})`;
+                        })()}
+                      </small>
+                    </div>
+
+                    {/* 2. Customer Name */}
+                    <div className="col-lg-4 col-md-4">
                       <label className="form-label fw-medium">Customer Name</label>
                       <Select
                         isClearable={true}
@@ -2096,6 +2161,7 @@ export const SubmitBilling = () => {
                         className="shadow-sm select-staff rounded-pill"
                         isSearchable={true}
                         isLoading={loadingCustomers}
+                        isDisabled={!billingMonth}
                         options={customersList}
                         value={practice}
                         onChange={(selected) => setPractice(selected)}
@@ -2122,8 +2188,8 @@ export const SubmitBilling = () => {
                       />
                     </div>
 
-                    {/* 2. Engagement Model */}
-                    <div className="col-lg-6 col-md-6">
+                    {/* 3. Engagement Model */}
+                    <div className="col-lg-4 col-md-4">
                       <label className="form-label fw-medium">Engagement Model</label>
                       <Select
                         isMulti={true}
@@ -2132,12 +2198,12 @@ export const SubmitBilling = () => {
                         className="shadow-sm select-staff rounded-pill"
                         isSearchable={true}
                         isLoading={loadingEngagement}
-                        isDisabled={!practice || loadingEngagement}
+                        isDisabled={!billingMonth || !practice || loadingEngagement}
                         options={engagementModels}
                         value={selectedEngagement}
                         onChange={(selected) => setSelectedEngagement(selected || [])}
                         placeholder={
-                          !practice
+                          !billingMonth || !practice
                             ? "Select..."
                             : loadingEngagement
                               ? "Loading..."
