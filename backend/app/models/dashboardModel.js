@@ -280,7 +280,8 @@ const getDashboardData_1 = async (dashboard) => {
         SELECT  
             id
         FROM staffs
-        WHERE created_at BETWEEN ? AND ?
+        WHERE role_id != 12
+          AND created_at BETWEEN ? AND ?
         ORDER BY id DESC;
         `;
       const [StaffData] = await pool.execute(StaffQuery, [startDate, endDate]);
@@ -290,7 +291,8 @@ const getDashboardData_1 = async (dashboard) => {
         SELECT  
             id
         FROM staffs
-        WHERE created_by = ${staff_id}
+        WHERE role_id != 12
+          AND created_by = ${staff_id}
           AND created_at BETWEEN ? AND ?
         ORDER BY id DESC;
         `;
@@ -646,13 +648,13 @@ const getDashboardData = async (dashboard) => {
     let StaffResult = [];
     if (isSuperAdmin) {
       const [StaffData] = await connection.execute(
-        `SELECT id FROM staffs WHERE created_at BETWEEN ? AND ? ORDER BY id DESC`,
+        `SELECT id FROM staffs WHERE role_id != 12 AND created_at BETWEEN ? AND ? ORDER BY id DESC`,
         [startDate, endDate]
       );
       StaffResult = StaffData;
     } else {
       const [StaffData] = await connection.execute(
-        `SELECT id FROM staffs WHERE created_by = ${staff_id} AND created_at BETWEEN ? AND ? ORDER BY id DESC`,
+        `SELECT id FROM staffs WHERE role_id != 12 AND created_by = ${staff_id} AND created_at BETWEEN ? AND ? ORDER BY id DESC`,
         [startDate, endDate]
       );
       StaffResult = StaffData;
