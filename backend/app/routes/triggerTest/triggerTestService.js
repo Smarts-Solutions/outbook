@@ -30,6 +30,10 @@ const REPORT_CONFIG = {
   missing_timesheet: {
     name: "Missing Timesheet Report",
     file: "missingTimesheetReportEmail.js"
+  },
+  submit_timesheet_reminder: {
+    name: "Submit Timesheet Reminder Report",
+    file: "submitTimesheetReminderEmail.js"
   }
 };
 
