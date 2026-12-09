@@ -1652,41 +1652,6 @@ const submitBilling = async (payload, submittedByStaffId) => {
 
             await connection.execute(updateSubQuery, updateParams);
 
-            // Update Contributors
-            if (Array.isArray(contributors) && contributors.length > 0) {
-                await connection.execute(
-                    `DELETE FROM billing_submission_contributors WHERE submission_id = ?`,
-                    [editSubmissionId]
-                );
-
-                const contribQuery = `
-                    INSERT INTO billing_submission_contributors (
-                        submission_id,
-                        staff_id,
-                        staff_name,
-                        pct,
-                        amount
-                    ) VALUES (?, ?, ?, ?, ?)
-                `;
-
-                for (const c of contributors) {
-                    const staffId = c.staff_id || c.employeeId || submittedByStaffId;
-                    const staffName = c.name || c.staff_name || 'Contributor';
-                    const pct = parseFloat(c.pct) || 0;
-                    const amount = (c.amount !== undefined && c.amount !== null && c.amount !== '')
-                        ? parseFloat(c.amount) || 0
-                        : parseFloat(((net_amount * pct) / 100).toFixed(2));
-
-                    await connection.execute(contribQuery, [
-                        editSubmissionId,
-                        staffId,
-                        staffName,
-                        pct,
-                        amount
-                    ]);
-                }
-            }
-
             await connection.commit();
 
             // Log Billing Edit/Update Action
@@ -1817,36 +1782,6 @@ const submitBilling = async (payload, submittedByStaffId) => {
 
         const [subResult] = await connection.execute(subQuery, subParams);
         const submissionId = subResult.insertId;
-
-        // 2. Insert Contributors Split
-        if (Array.isArray(contributors) && contributors.length > 0) {
-            const contribQuery = `
-                INSERT INTO billing_submission_contributors (
-                    submission_id,
-                    staff_id,
-                    staff_name,
-                    pct,
-                    amount
-                ) VALUES (?, ?, ?, ?, ?)
-            `;
-
-            for (const c of contributors) {
-                const staffId = c.staff_id || c.employeeId || submittedByStaffId;
-                const staffName = c.name || c.staff_name || 'Contributor';
-                const pct = parseFloat(c.pct) || 0;
-                const amount = (c.amount !== undefined && c.amount !== null && c.amount !== '')
-                    ? parseFloat(c.amount) || 0
-                    : parseFloat(((net_amount * pct) / 100).toFixed(2));
-
-                await connection.execute(contribQuery, [
-                    submissionId,
-                    staffId,
-                    staffName,
-                    pct,
-                    amount
-                ]);
-            }
-        }
 
         await connection.commit();
 
@@ -1991,25 +1926,9 @@ const getSubmissionsForApprovals = async (staffUserId, status = null) => {
 
         const [rows] = await pool.execute(query, params);
 
-        // Fetch contributors for each submission
         if (rows.length > 0) {
-            const subIds = rows.map(r => r.id);
-            const placeholders = subIds.map(() => '?').join(',');
-            const [contribRows] = await pool.execute(
-                `SELECT submission_id, staff_id, staff_name, pct, amount 
-                 FROM billing_submission_contributors 
-                 WHERE submission_id IN (${placeholders})`,
-                subIds
-            );
-
-            const contribMap = {};
-            contribRows.forEach(c => {
-                if (!contribMap[c.submission_id]) contribMap[c.submission_id] = [];
-                contribMap[c.submission_id].push(c);
-            });
-
             rows.forEach(r => {
-                r.contributors = contribMap[r.id] || [];
+                r.contributors = [];
                 // Ensure period_label and period_date are formatted to DD/MM/YYYY
                 if (r.period_label) {
                     r.period_label = formatDateToDDMMYYYY(r.period_label);
@@ -2515,39 +2434,6 @@ const managerEditSubmission = async (submissionId, managerUserId, editData, ip =
             JSON.stringify(changesSnapshot),
             submissionId
         ]);
-
-        // If contributors provided, update them
-        if (Array.isArray(contributors) && contributors.length > 0) {
-            await connection.execute(
-                `DELETE FROM billing_submission_contributors WHERE submission_id = ?`,
-                [submissionId]
-            );
-
-            const contribQuery = `
-                INSERT INTO billing_submission_contributors (
-                    submission_id,
-                    staff_id,
-                    staff_name,
-                    pct,
-                    amount
-                ) VALUES (?, ?, ?, ?, ?)
-            `;
-
-            for (const c of contributors) {
-                const staffId = c.staff_id || managerUserId;
-                const staffName = c.staff_name || c.name || 'Contributor';
-                const pct = parseFloat(c.pct) || 0;
-                const amount = parseFloat(((net_amount * pct) / 100).toFixed(2));
-
-                await connection.execute(contribQuery, [
-                    submissionId,
-                    staffId,
-                    staffName,
-                    pct,
-                    amount
-                ]);
-            }
-        }
 
         await connection.commit();
 
