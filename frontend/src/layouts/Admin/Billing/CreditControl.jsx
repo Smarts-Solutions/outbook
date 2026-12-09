@@ -460,75 +460,153 @@ const CreditControl = () => {
     },
     {
       name: "Client Name",
-      selector: (row) => row.client_name || row.client,
+      selector: (row) =>
+        Array.isArray(row.calc_json?.selected_clients) && row.calc_json.selected_clients.length > 0
+          ? row.calc_json.selected_clients.map((c) => c.label).filter(Boolean).join(", ")
+          : (row.client_name || row.client || `Client #${row.client_id}`),
       sortable: true,
       minWidth: "180px",
-      cell: (row) => (
-        <div
-          title={row.client_name || row.client || `Client #${row.client_id}`}
-          className="text-break py-1"
-        >
-          {row.client_name || row.client || `Client #${row.client_id}`}
-        </div>
-      ),
-    },
-    {
-      name: "Service Name",
-      selector: (row) => row.service_name || row.assignmentName,
-      sortable: true,
-      minWidth: "170px",
-      cell: (row) => (
-        <div
-          title={row.service_name || row.assignmentName || "Service"}
-          className="text-break py-1"
-        >
-          {row.service_name || row.assignmentName || "Service"}
-        </div>
-      ),
-    },
-    {
-      name: "Job Name",
-      selector: (row) => row.job_name || (row.job_id ? `Job #${row.job_id}` : "—"),
-      sortable: true,
-      minWidth: "180px",
-      cell: (row) => (
-        <div
-          title={row.job_name || (row.job_id ? `Job #${row.job_id}` : "—")}
-          className="text-break py-1 fw-medium text-dark"
-        >
-          {row.job_name || (row.job_id ? `Job #${row.job_id}` : "—")}
-        </div>
-      ),
-    },
-    {
-      name: "Period",
-      selector: (row) => `${(row.period_type || row.periodType) ? (row.period_type || row.periodType) + ': ' : ''}${formatPeriodDisplay(row.period_label || row.periodLabel || row.period_date)}`,
-      sortable: true,
-      minWidth: "160px",
       cell: (row) => {
-        const periodType = row.period_type || row.periodType;
+        const list = Array.isArray(row.calc_json?.selected_clients) && row.calc_json.selected_clients.length > 0
+          ? row.calc_json.selected_clients.map((c) => c.label).filter(Boolean)
+          : [row.client_name || row.client || `Client #${row.client_id}`];
         return (
-          <div className="d-flex flex-column gap-1 py-1">
-            {periodType && (
+          <div className="d-flex align-items-center gap-1 flex-wrap py-1" title={list.join(", ")}>
+            <span className="text-break fw-medium text-dark">{list[0]}</span>
+            {list.length > 1 && (
               <span
-                className="badge px-2 py-0 fw-semibold text-wrap align-self-start"
-                style={{
-                  backgroundColor: "#e8f4fd",
-                  color: "#0284c7",
-                  border: "1px solid #bae6fd",
-                  fontSize: "10.5px",
-                  lineHeight: "16px",
-                }}
+                className="badge bg-light text-primary border px-2 py-0 fw-semibold"
+                style={{ fontSize: "11px", cursor: "pointer" }}
+                onClick={() => setViewDetailsModal(row)}
               >
-                {periodType}
+                +{list.length - 1} more
               </span>
             )}
-            <span className="badge bg-light text-dark border align-self-start">
-              {formatPeriodDisplay(row.period_label || row.periodLabel || row.period_date)}
-            </span>
           </div>
         );
       },
+    },
+    {
+      name: "Service Name",
+      selector: (row) =>
+        Array.isArray(row.calc_json?.selected_services) && row.calc_json.selected_services.length > 0
+          ? row.calc_json.selected_services.map((s) => s.label).filter(Boolean).join(", ")
+          : (row.service_name || row.assignmentName || "Service"),
+      sortable: true,
+      minWidth: "170px",
+      cell: (row) => {
+        const list = Array.isArray(row.calc_json?.selected_services) && row.calc_json.selected_services.length > 0
+          ? row.calc_json.selected_services.map((s) => s.label).filter(Boolean)
+          : [row.service_name || row.assignmentName || "Service"];
+        return (
+          <div className="d-flex align-items-center gap-1 flex-wrap py-1" title={list.join(", ")}>
+            <span className="text-break">{list[0]}</span>
+            {list.length > 1 && (
+              <span
+                className="badge bg-light text-primary border px-2 py-0 fw-semibold"
+                style={{ fontSize: "11px", cursor: "pointer" }}
+                onClick={() => setViewDetailsModal(row)}
+              >
+                +{list.length - 1} more
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      name: "Job Name",
+      selector: (row) => {
+        const completed = Array.isArray(row.calc_json?.selected_jobs)
+          ? row.calc_json.selected_jobs.map((j) => j.label).filter(Boolean)
+          : [];
+        const incomplete = Array.isArray(row.calc_json?.selected_incomplete_jobs)
+          ? row.calc_json.selected_incomplete_jobs.map((j) => j.label).filter(Boolean)
+          : [];
+        const combined = [...completed, ...incomplete];
+        return combined.length > 0
+          ? combined.join(", ")
+          : (row.job_name || (row.job_id ? `Job #${row.job_id}` : "—"));
+      },
+      sortable: true,
+      minWidth: "180px",
+      cell: (row) => {
+        const completed = Array.isArray(row.calc_json?.selected_jobs)
+          ? row.calc_json.selected_jobs.map((j) => j.label).filter(Boolean)
+          : [];
+        const incomplete = Array.isArray(row.calc_json?.selected_incomplete_jobs)
+          ? row.calc_json.selected_incomplete_jobs.map((j) => j.label).filter(Boolean)
+          : [];
+        const combined = [...completed, ...incomplete];
+        const list = combined.length > 0
+          ? combined
+          : [row.job_name || (row.job_id ? `Job #${row.job_id}` : "—")];
+        return (
+          <div className="d-flex align-items-center gap-1 flex-wrap py-1" title={list.join(", ")}>
+            <span className="text-break fw-medium text-dark">{list[0]}</span>
+            {list.length > 1 && (
+              <span
+                className="badge bg-light text-primary border px-2 py-0 fw-semibold"
+                style={{ fontSize: "11px", cursor: "pointer" }}
+                onClick={() => setViewDetailsModal(row)}
+              >
+                +{list.length - 1} more
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      name: "Billing For Month",
+      selector: (row) => {
+        const bm = row.billing_month || row.billing_period_month || row.calc_json?.billing_month;
+        if (!bm) return "—";
+        const parts = String(bm).trim().split("-");
+        return parts.length === 3
+          ? `${parts[2]}-${parts[1]}-${parts[0]}`
+          : parts.length === 2
+          ? `${parts[1]}-${parts[0]}`
+          : bm;
+      },
+      sortable: true,
+      minWidth: "170px",
+      cell: (row) => {
+        const bm = row.billing_month || row.billing_period_month || row.calc_json?.billing_month;
+        if (!bm) return <span className="text-muted small">—</span>;
+        const parts = String(bm).trim().split("-");
+        const formatted = parts.length === 3
+          ? `${parts[2]}-${parts[1]}-${parts[0]}`
+          : parts.length === 2
+          ? `${parts[1]}-${parts[0]}`
+          : bm;
+        return <span className="text-dark">{formatted}</span>;
+      },
+    },
+    {
+      name: "Billing Period",
+      selector: (row) => row.period_type || row.periodType || "—",
+      sortable: true,
+      minWidth: "150px",
+      cell: (row) => {
+        const periodType = row.period_type || row.periodType;
+        return periodType ? (
+          <span className="text-dark">{periodType}</span>
+        ) : (
+          <span className="text-muted">—</span>
+        );
+      },
+    },
+    {
+      name: "Period Date",
+      selector: (row) => formatPeriodDisplay(row.period_label || row.periodLabel || row.period_date),
+      sortable: true,
+      minWidth: "130px",
+      cell: (row) => (
+        <span className="text-dark">
+          {formatPeriodDisplay(row.period_label || row.periodLabel || row.period_date)}
+        </span>
+      ),
     },
     {
       name: "Model",
@@ -587,39 +665,6 @@ const CreditControl = () => {
           £{parseFloat(row.net_amount || row.net || 0).toFixed(2)}
         </span>
       ),
-    },
-    {
-      name: "Revenue Split",
-      selector: (row) => (row.contributors || []).map((c) => `${c.staff_name} (${parseFloat(c.pct).toFixed(0)}%)`).join(", "),
-      minWidth: "220px",
-      cell: (row) => {
-        const list = row.contributors || [];
-        if (!list.length) return <span className="text-muted small">—</span>;
-
-        // Show 1 contributor badge, and if more, show +X more badge
-        const first = list[0];
-        return (
-          <div className="d-flex align-items-center gap-1 flex-wrap">
-            <span
-              className="badge bg-white text-dark border fw-normal text-truncate text-start"
-              style={{ lineHeight: "1.4", padding: "4px 8px", fontSize: "11.5px", maxWidth: "160px" }}
-              title={`${first.staff_name} (${parseFloat(first.pct).toFixed(0)}%)`}
-            >
-              {first.staff_name} <span className="fw-semibold text-primary">({parseFloat(first.pct).toFixed(0)}%)</span>
-            </span>
-            {list.length > 1 && (
-              <span
-                className="badge bg-light text-muted border px-2 py-1 fw-semibold cursor-pointer"
-                style={{ fontSize: "11px" }}
-                title={list.slice(1).map((c) => `${c.staff_name} (${parseFloat(c.pct).toFixed(0)}%)`).join("\n")}
-                onClick={() => setViewDetailsModal(row)}
-              >
-                +{list.length - 1} more
-              </span>
-            )}
-          </div>
-        );
-      },
     },
     {
       name: "Status",
@@ -1142,7 +1187,7 @@ const CreditControl = () => {
                   <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
                     Client
                   </span>
-                  <div className="fw-bold text-dark fs-14 mt-1">
+                  <div className="fw-bold text-dark fs-14 mt-1" style={{ maxHeight: "90px", overflowY: "auto" }}>
                     {Array.isArray(viewDetailsModal.calc_json?.selected_clients) && viewDetailsModal.calc_json.selected_clients.length > 0
                       ? viewDetailsModal.calc_json.selected_clients.map((c) => c.label).filter(Boolean).join(", ")
                       : (viewDetailsModal.client_name || "-")}
@@ -1152,7 +1197,7 @@ const CreditControl = () => {
                   <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
                     Service
                   </span>
-                  <div className="fw-semibold text-dark fs-13 mt-1">
+                  <div className="fw-semibold text-dark fs-13 mt-1" style={{ maxHeight: "90px", overflowY: "auto" }}>
                     {Array.isArray(viewDetailsModal.calc_json?.selected_services) && viewDetailsModal.calc_json.selected_services.length > 0
                       ? viewDetailsModal.calc_json.selected_services.map((s) => s.label).filter(Boolean).join(", ")
                       : (viewDetailsModal.service_name || "-")}
@@ -1162,7 +1207,7 @@ const CreditControl = () => {
                   <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
                     Job Name
                   </span>
-                  <div className="fw-semibold text-dark fs-13 mt-1">
+                  <div className="fw-semibold text-dark fs-13 mt-1" style={{ maxHeight: "90px", overflowY: "auto" }}>
                     {Array.isArray(viewDetailsModal.calc_json?.selected_jobs) && viewDetailsModal.calc_json.selected_jobs.length > 0
                       ? viewDetailsModal.calc_json.selected_jobs.map((j) => j.label).filter(Boolean).join(", ")
                       : (viewDetailsModal.job_name || (viewDetailsModal.job_id ? `Job #${viewDetailsModal.job_id}` : "—"))}
@@ -1173,7 +1218,7 @@ const CreditControl = () => {
                     <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
                       Incomplete Jobs
                     </span>
-                    <div className="fw-semibold text-dark fs-13 mt-1">
+                    <div className="fw-semibold text-dark fs-13 mt-1" style={{ maxHeight: "90px", overflowY: "auto" }}>
                       {viewDetailsModal.calc_json.selected_incomplete_jobs.map((j) => j.label).filter(Boolean).join(", ")}
                     </div>
                   </div>

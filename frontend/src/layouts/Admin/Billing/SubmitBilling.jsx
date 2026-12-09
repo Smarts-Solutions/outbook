@@ -5,6 +5,7 @@ import { Steps } from 'antd';
 const { Step } = Steps;
 import { useNavigate, useLocation } from "react-router-dom";
 import BillingHeader from "./BillingHeader";
+import BillingDatatable from "./BillingDatatable";
 import { Plus, Trash2, ArrowLeft, ArrowRight } from "lucide-react";
 import sweatalert from "sweetalert2";
 
@@ -668,13 +669,29 @@ export const SubmitBilling = () => {
             setPeriodDate("");
           }
 
-          if (editData?.service_id) {
-            let foundService = formatted.find(s => s.value === editData.service_id);
-            if (!foundService) {
-              foundService = formatted[0]; // fallback to first if not matching
+          if (editData?.service_id || (editData?.calc_json && Array.isArray((typeof editData.calc_json === "string" ? JSON.parse(editData.calc_json) : editData.calc_json)?.selected_services))) {
+            let parsedCalc = null;
+            try {
+              parsedCalc = typeof editData.calc_json === "string" ? JSON.parse(editData.calc_json) : editData.calc_json;
+            } catch (_) {}
+            const savedServices = Array.isArray(parsedCalc?.selected_services) ? parsedCalc.selected_services : [];
+            if (savedServices.length > 0) {
+              const savedIds = savedServices.map((sv) => Number(sv.value));
+              const matchedServices = formatted.filter((s) => savedIds.includes(Number(s.value)));
+              if (matchedServices.length > 0) {
+                setSelectedService(matchedServices);
+              }
+            } else if (editData?.service_id) {
+              let foundService = formatted.find(s => s.value === editData.service_id);
+              if (!foundService) {
+                foundService = formatted[0]; // fallback to first if not matching
+              }
+              if (foundService) {
+                setSelectedService([foundService]);
+              }
             }
+            let foundService = formatted.find(s => s.value === editData?.service_id) || formatted[0];
             if (foundService) {
-              setSelectedService([foundService]);
               // Ensure editData's period_type and period_date are in the service's period_types so dropdowns display them
               if (editData.period_type && editData.period_date) {
                 if (!Array.isArray(foundService.period_types)) {
@@ -819,18 +836,36 @@ export const SubmitBilling = () => {
             }
           };
 
-          if (editData?.job_id) {
+          let parsedCalcJobs = [];
+          if (editData?.calc_json) {
+            try {
+              const parsed = typeof editData.calc_json === "string" ? JSON.parse(editData.calc_json) : editData.calc_json;
+              if (Array.isArray(parsed?.selected_jobs)) {
+                parsedCalcJobs = parsed.selected_jobs;
+              }
+            } catch (_) {}
+          }
+
+          if (parsedCalcJobs.length > 0) {
+            const savedIds = parsedCalcJobs.map((j) => Number(j.value));
+            const matchedJobs = formatted.filter((item) => savedIds.includes(Number(item.value)));
+            if (matchedJobs.length > 0) {
+              setSelectedJob(matchedJobs);
+              applyJobPeriod(matchedJobs[0]);
+            }
+          } else if (editData?.job_id) {
             const found = formatted.find((item) => item.value === editData.job_id);
             if (found) {
-              setSelectedJob(found);
+              setSelectedJob([found]);
               applyJobPeriod(found);
             }
-          } else if (selectedJob) {
-            // Keep user selected job if still in list, else null
-            const stillValid = formatted.find((item) => item.value === selectedJob.value);
-            setSelectedJob(stillValid || null);
-            if (stillValid) {
-              applyJobPeriod(stillValid);
+          } else if (Array.isArray(selectedJob) ? selectedJob.length > 0 : selectedJob) {
+            const currentArr = Array.isArray(selectedJob) ? selectedJob : [selectedJob];
+            const currentIds = currentArr.map((j) => Number(j?.value));
+            const stillValid = formatted.filter((item) => currentIds.includes(Number(item.value)));
+            setSelectedJob(stillValid);
+            if (stillValid.length > 0) {
+              applyJobPeriod(stillValid[0]);
             } else {
               setPeriodType("");
               setRawDateValue("");
@@ -1964,7 +1999,13 @@ export const SubmitBilling = () => {
 
       // Generate clean Nomisma period label e.g. "Sep-26"
       const periodLabel = periodDate?.trim() || "Period";
-      const nomismaDescription = `${selectedClient.label} - ${selectedService.label} - ${periodDate}`;
+      const clientLabels = Array.isArray(selectedClient)
+        ? selectedClient.map((c) => c?.label).filter(Boolean).join(", ")
+        : selectedClient?.label || "";
+      const serviceLabels = Array.isArray(selectedService)
+        ? selectedService.map((s) => s?.label).filter(Boolean).join(", ")
+        : selectedService?.label || "";
+      const nomismaDescription = `${clientLabels} - ${serviceLabels} - ${periodDate}`;
 
       // Detailed calc json breakdown
       const calcBreakdown = {
@@ -2002,6 +2043,7 @@ export const SubmitBilling = () => {
         selected_services: Array.isArray(selectedService) ? selectedService.map((s) => ({ value: s.value, label: s.label })) : [],
         selected_jobs: Array.isArray(selectedJob) ? selectedJob.map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, raw_job: j.raw_job || null })) : [],
         selected_incomplete_jobs: Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob.map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, raw_job: j.raw_job || null })) : [],
+        billing_month: billingMonth || null,
       };
 
       const payload = {
@@ -2098,7 +2140,7 @@ export const SubmitBilling = () => {
       sweatalert.fire({
         icon: "warning",
         title: "Billing Period Required",
-        text: "Please select a Billing Period (Month) before continuing.",
+        text: "Please select Billing For Month before continuing.",
         confirmButtonColor: "#26bdf0",
       });
       return false;
@@ -2253,7 +2295,7 @@ export const SubmitBilling = () => {
                   <div className="row g-3 mb-4 align-items-start">
                     {/* 1. Billing Period (Month) */}
                     <div className="col-lg-4 col-md-4">
-                      <label className="form-label fw-medium">Billing Period (Month)</label>
+                      <label className="form-label fw-medium">Billing For Month</label>
                       <input
                         type={billingMonth ? "month" : "text"}
                         placeholder="Select Billing Month..."
@@ -2346,6 +2388,7 @@ export const SubmitBilling = () => {
                         isMulti={true}
                         isClearable={true}
                         closeMenuOnSelect={false}
+                        styles={{ valueContainer: (base) => ({ ...base, maxHeight: "85px", overflowY: "auto" }) }}
                         className="shadow-sm select-staff rounded-pill"
                         isSearchable={true}
                         isLoading={loadingEngagement}
@@ -2447,6 +2490,7 @@ export const SubmitBilling = () => {
                         isMulti={true}
                         isClearable={true}
                         closeMenuOnSelect={false}
+                        styles={{ valueContainer: (base) => ({ ...base, maxHeight: "85px", overflowY: "auto" }) }}
                         className="shadow-sm select-staff rounded-pill"
                         isSearchable={true}
                         isLoading={loadingClients}
@@ -2505,6 +2549,7 @@ export const SubmitBilling = () => {
                         isMulti={true}
                         isClearable={true}
                         closeMenuOnSelect={false}
+                        styles={{ valueContainer: (base) => ({ ...base, maxHeight: "85px", overflowY: "auto" }) }}
                         className="shadow-sm select-staff rounded-pill"
                         isSearchable={true}
                         isLoading={loadingServices}
@@ -2517,6 +2562,8 @@ export const SubmitBilling = () => {
                           if (next.length === 0) {
                             setSelectedJob([]);
                             setJobsList([]);
+                            setSelectedIncompleteJob([]);
+                            setIncompleteJobsList([]);
                           }
                         }}
                         placeholder={
@@ -2556,6 +2603,7 @@ export const SubmitBilling = () => {
                         isMulti={true}
                         isClearable={true}
                         closeMenuOnSelect={false}
+                        styles={{ valueContainer: (base) => ({ ...base, maxHeight: "85px", overflowY: "auto" }) }}
                         className="shadow-sm select-staff rounded-pill"
                         isSearchable={true}
                         isLoading={loadingJobs}
@@ -2566,7 +2614,9 @@ export const SubmitBilling = () => {
                           const selectedList = Array.isArray(selected) ? selected : selected ? [selected] : [];
                           const blockedJob = selectedList.find((item) => {
                             if (!item?.raw_job?.existing_billing_status) return false;
-                            const isSameAsEditing = editData?.job_id && (Number(editData.job_id) === Number(item.value));
+                            const isSameAsEditing =
+                              (editSubmissionId && item?.raw_job?.existing_billing_id && Number(item.raw_job.existing_billing_id) === Number(editSubmissionId)) ||
+                              (editData?.job_id && Number(editData.job_id) === Number(item.value));
                             return !isSameAsEditing;
                           });
                           if (blockedJob) {
@@ -2574,7 +2624,7 @@ export const SubmitBilling = () => {
                             sweatalert.fire({
                               icon: "warning",
                               title: "Billing Already Exists!",
-                              html: `A billing submission for this job has already been created.<br/><br/><b>Status:</b> <span class="badge bg-primary text-white">${existingStatus}</span><br/><br/>You cannot submit a duplicate bill for this job. If changes are needed, please edit the existing entry from the <b>Approvals</b> tab.`,
+                              html: `A billing submission for this job has already been created.<br/><br/><b>Status:</b> <span class="fw-semibold text-dark">${existingStatus}</span><br/><br/>You cannot submit a duplicate bill for this job. If changes are needed, please edit the existing entry from the <b>Approvals</b> tab.`,
                               confirmButtonText: "Okay",
                               confirmButtonColor: "#0070ba",
                             });
@@ -2607,13 +2657,37 @@ export const SubmitBilling = () => {
                         isMulti={true}
                         isClearable={true}
                         closeMenuOnSelect={false}
+                        styles={{ valueContainer: (base) => ({ ...base, maxHeight: "85px", overflowY: "auto" }) }}
                         className="shadow-sm select-staff rounded-pill"
                         isSearchable={true}
                         isLoading={loadingIncompleteJobs}
                         isDisabled={!(Array.isArray(selectedClient) ? selectedClient.length > 0 : selectedClient) || loadingIncompleteJobs}
                         options={incompleteJobsList}
                         value={selectedIncompleteJob}
-                        onChange={(selected) => setSelectedIncompleteJob(selected || [])}
+                        onChange={(selected) => {
+                          const selectedList = Array.isArray(selected) ? selected : selected ? [selected] : [];
+                          const blockedJob = selectedList.find((item) => {
+                            if (!item?.raw_job?.existing_billing_status) return false;
+                            const isSameAsEditing =
+                              (editSubmissionId && item?.raw_job?.existing_billing_id && Number(item.raw_job.existing_billing_id) === Number(editSubmissionId)) ||
+                              (editData?.job_id && Number(editData.job_id) === Number(item.value));
+                            return !isSameAsEditing;
+                          });
+                          if (blockedJob) {
+                            const existingStatus = blockedJob.raw_job.existing_billing_status;
+                            sweatalert.fire({
+                              icon: "warning",
+                              title: "Billing Already Exists!",
+                              html: `A billing submission for this job has already been created.<br/><br/><b>Status:</b> <span class="fw-semibold text-dark">${existingStatus}</span><br/><br/>You cannot submit a duplicate bill for this job. If changes are needed, please edit the existing entry from the <b>Approvals</b> tab.`,
+                              confirmButtonText: "Okay",
+                              confirmButtonColor: "#0070ba",
+                            });
+                            const filtered = selectedList.filter((item) => item.value !== blockedJob.value);
+                            setSelectedIncompleteJob(filtered);
+                            return;
+                          }
+                          setSelectedIncompleteJob(selectedList);
+                        }}
                         placeholder={
                           !(Array.isArray(selectedClient) ? selectedClient.length > 0 : selectedClient)
                             ? "Select client first..."
@@ -3131,52 +3205,43 @@ export const SubmitBilling = () => {
                     const allSelectedJobs = [...completedRows, ...incompleteRows];
                     if (allSelectedJobs.length === 0) return null;
 
+                    const tableData = allSelectedJobs.map((j, idx) => {
+                      const r = j.raw_job || {};
+                      const hours = r.total_hours || r.budgeted_hours || "-";
+                      const periodText = r.period_type
+                        ? `${r.period_type}${r.period_date ? ` (${r.period_date})` : ""}`
+                        : r.period_date || "-";
+                      const statusLabel = r.status_name || (j._isIncomplete ? "Incomplete" : "Completed");
+                      return {
+                        id: `${j.value}-${j._isIncomplete ? "inc" : "cmp"}-${idx}`,
+                        client_name: r.client_name || "-",
+                        service_name: r.service_name || "-",
+                        job_id_label: r.job_code_id || j.label || "-",
+                        hours,
+                        period_text: periodText,
+                        status_label: statusLabel,
+                      };
+                    });
+
+                    const summaryColumns = [
+                      { name: "Client Name", selector: (row) => row.client_name, sortable: true, minWidth: "180px" },
+                      { name: "Service", selector: (row) => row.service_name, sortable: true, minWidth: "150px" },
+                      { name: "Job ID", selector: (row) => row.job_id_label, sortable: true, minWidth: "170px" },
+                      { name: "Hours", selector: (row) => row.hours, sortable: true, minWidth: "90px" },
+                      { name: "Job Period", selector: (row) => row.period_text, sortable: true, minWidth: "180px" },
+                      { name: "Status", selector: (row) => row.status_label, sortable: true, minWidth: "160px" },
+                    ];
+
                     return (
                       <div className="mt-4">
-                        <h6 className="fw-semibold mb-2" style={{ fontSize: "14px", color: "#344767" }}>
-                          Selected Jobs Summary ({allSelectedJobs.length})
-                        </h6>
-                        <div className="table-responsive rounded border">
-                          <table className="table table-sm table-hover mb-0 align-middle" style={{ fontSize: "13px" }}>
-                            <thead className="table-light">
-                              <tr>
-                                <th>Client Name</th>
-                                <th>Service</th>
-                                <th>Job ID</th>
-                                <th>Hours</th>
-                                <th>Job Period</th>
-                                <th>Status</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {allSelectedJobs.map((j, idx) => {
-                                const r = j.raw_job || {};
-                                const hours = r.total_hours || r.budgeted_hours || "-";
-                                const periodText = r.period_type
-                                  ? `${r.period_type}${r.period_date ? ` (${r.period_date})` : ""}`
-                                  : r.period_date || "-";
-                                const statusLabel = r.status_name || (j._isIncomplete ? "Incomplete" : "Completed");
-                                return (
-                                  <tr key={`${j.value}-${j._isIncomplete ? "inc" : "cmp"}-${idx}`}>
-                                    <td>{r.client_name || "-"}</td>
-                                    <td>{r.service_name || "-"}</td>
-                                    <td className="fw-medium">{r.job_code_id || j.label || "-"}</td>
-                                    <td>{hours}</td>
-                                    <td>{periodText}</td>
-                                    <td>
-                                      <span
-                                        className={`badge rounded-pill ${j._isIncomplete ? "bg-warning text-dark" : "bg-success text-white"}`}
-                                        style={{ fontSize: "11px" }}
-                                      >
-                                        {statusLabel}
-                                      </span>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
+                        <BillingDatatable
+                          title="Selected Jobs Summary"
+                          columns={summaryColumns}
+                          data={tableData}
+                          showExportButtons={false}
+                          dense={true}
+                          includeSno={true}
+                        />
                       </div>
                     );
                   })()}
@@ -3185,7 +3250,7 @@ export const SubmitBilling = () => {
                   <div className="d-flex align-items-center justify-content-between pt-4 mt-4 border-top">
                     <button
                       type="button"
-                      className="btn btn-outline-info d-flex align-items-center gap-2"
+                      className="btn btn-outline-info fw-bold border-3 d-flex align-items-center gap-2"
                       onClick={() => setSubmitStep(1)}
                     >
                       <ArrowLeft size={16} /> Back
@@ -3977,7 +4042,7 @@ export const SubmitBilling = () => {
                     <div className="timesheet-submit-div-left d-flex align-items-center gap-3">
                       <button
                         type="button"
-                        className="btn btn-outline-info d-flex align-items-center gap-2"
+                        className="btn btn-outline-info fw-bold border-3 d-flex align-items-center gap-2"
                         onClick={() => setSubmitStep(2)}
                         disabled={submitting}
                       >

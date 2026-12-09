@@ -574,71 +574,150 @@ const BillingApprovals = () => {
     },
     {
       name: "Client Name",
-      selector: (row) => row.client_name,
+      selector: (row) =>
+        Array.isArray(row.calc_json?.selected_clients) && row.calc_json.selected_clients.length > 0
+          ? row.calc_json.selected_clients.map((c) => c.label).filter(Boolean).join(", ")
+          : (row.client_name || `Client #${row.client_id}`),
       sortable: true,
       minWidth: "180px",
-      cell: (row) => (
-        <div
-          title={row.client_name || `Client #${row.client_id}`}
-          className="text-break py-1"
-        >
-          {row.client_name || `Client #${row.client_id}`}
-        </div>
-      ),
+      cell: (row) => {
+        const list = Array.isArray(row.calc_json?.selected_clients) && row.calc_json.selected_clients.length > 0
+          ? row.calc_json.selected_clients.map((c) => c.label).filter(Boolean)
+          : [row.client_name || `Client #${row.client_id}`];
+        return (
+          <div className="d-flex align-items-center gap-1 flex-wrap py-1" title={list.join(", ")}>
+            <span className="text-break fw-medium text-dark">{list[0]}</span>
+            {list.length > 1 && (
+              <span
+                className="badge bg-light text-primary border px-2 py-0 fw-semibold"
+                style={{ fontSize: "11px", cursor: "pointer" }}
+                onClick={() => setViewDetailsModal(row)}
+              >
+                +{list.length - 1} more
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       name: "Service Name",
-      selector: (row) => row.service_name,
+      selector: (row) =>
+        Array.isArray(row.calc_json?.selected_services) && row.calc_json.selected_services.length > 0
+          ? row.calc_json.selected_services.map((s) => s.label).filter(Boolean).join(", ")
+          : (row.service_name || "Service"),
       sortable: true,
       minWidth: "170px",
-      cell: (row) => (
-        <div
-          title={row.service_name || "Service"}
-          className="text-break py-1"
-        >
-          {row.service_name || "Service"}
-        </div>
-      ),
+      cell: (row) => {
+        const list = Array.isArray(row.calc_json?.selected_services) && row.calc_json.selected_services.length > 0
+          ? row.calc_json.selected_services.map((s) => s.label).filter(Boolean)
+          : [row.service_name || "Service"];
+        return (
+          <div className="d-flex align-items-center gap-1 flex-wrap py-1" title={list.join(", ")}>
+            <span className="text-break">{list[0]}</span>
+            {list.length > 1 && (
+              <span
+                className="badge bg-light text-primary border px-2 py-0 fw-semibold"
+                style={{ fontSize: "11px", cursor: "pointer" }}
+                onClick={() => setViewDetailsModal(row)}
+              >
+                +{list.length - 1} more
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       name: "Job Name",
-      selector: (row) => row.job_name || (row.job_id ? `Job #${row.job_id}` : "—"),
+      selector: (row) => {
+        const completed = Array.isArray(row.calc_json?.selected_jobs)
+          ? row.calc_json.selected_jobs.map((j) => j.label).filter(Boolean)
+          : [];
+        const incomplete = Array.isArray(row.calc_json?.selected_incomplete_jobs)
+          ? row.calc_json.selected_incomplete_jobs.map((j) => j.label).filter(Boolean)
+          : [];
+        const combined = [...completed, ...incomplete];
+        return combined.length > 0
+          ? combined.join(", ")
+          : (row.job_name || (row.job_id ? `Job #${row.job_id}` : "—"));
+      },
       sortable: true,
       minWidth: "180px",
-      cell: (row) => (
-        <div
-          title={row.job_name || (row.job_id ? `Job #${row.job_id}` : "—")}
-          className="text-break py-1 fw-medium text-dark"
-        >
-          {row.job_name || (row.job_id ? `Job #${row.job_id}` : "—")}
-        </div>
-      ),
+      cell: (row) => {
+        const completed = Array.isArray(row.calc_json?.selected_jobs)
+          ? row.calc_json.selected_jobs.map((j) => j.label).filter(Boolean)
+          : [];
+        const incomplete = Array.isArray(row.calc_json?.selected_incomplete_jobs)
+          ? row.calc_json.selected_incomplete_jobs.map((j) => j.label).filter(Boolean)
+          : [];
+        const combined = [...completed, ...incomplete];
+        const list = combined.length > 0
+          ? combined
+          : [row.job_name || (row.job_id ? `Job #${row.job_id}` : "—")];
+        return (
+          <div className="d-flex align-items-center gap-1 flex-wrap py-1" title={list.join(", ")}>
+            <span className="text-break fw-medium text-dark">{list[0]}</span>
+            {list.length > 1 && (
+              <span
+                className="badge bg-light text-primary border px-2 py-0 fw-semibold"
+                style={{ fontSize: "11px", cursor: "pointer" }}
+                onClick={() => setViewDetailsModal(row)}
+              >
+                +{list.length - 1} more
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
-      name: "Period",
-      selector: (row) => `${row.period_type ? row.period_type + ': ' : ''}${formatPeriodDisplay(row.period_label || row.period_date)}`,
+      name: "Billing For Month",
+      selector: (row) => {
+        const bm = row.billing_month || row.billing_period_month || row.calc_json?.billing_month;
+        if (!bm) return "—";
+        const parts = String(bm).trim().split("-");
+        return parts.length === 3
+          ? `${parts[2]}-${parts[1]}-${parts[0]}`
+          : parts.length === 2
+          ? `${parts[1]}-${parts[0]}`
+          : bm;
+      },
       sortable: true,
-      minWidth: "160px",
+      minWidth: "170px",
+      cell: (row) => {
+        const bm = row.billing_month || row.billing_period_month || row.calc_json?.billing_month;
+        if (!bm) return <span className="text-muted small">—</span>;
+        const parts = String(bm).trim().split("-");
+        const formatted = parts.length === 3
+          ? `${parts[2]}-${parts[1]}-${parts[0]}`
+          : parts.length === 2
+          ? `${parts[1]}-${parts[0]}`
+          : bm;
+        return <span className="text-dark">{formatted}</span>;
+      },
+    },
+    {
+      name: "Billing Period",
+      selector: (row) => row.period_type || "—",
+      sortable: true,
+      minWidth: "150px",
+      cell: (row) =>
+        row.period_type ? (
+          <span className="text-dark">{row.period_type}</span>
+        ) : (
+          <span className="text-muted">—</span>
+        ),
+    },
+    {
+      name: "Period Date",
+      selector: (row) => formatPeriodDisplay(row.period_label || row.period_date),
+      sortable: true,
+      minWidth: "130px",
       cell: (row) => (
-        <div className="d-flex flex-column gap-1 py-1">
-          {row.period_type && (
-            <span
-              className="badge px-2 py-0 fw-semibold text-wrap align-self-start"
-              style={{
-                backgroundColor: "#e8f4fd",
-                color: "#0284c7",
-                border: "1px solid #bae6fd",
-                fontSize: "10.5px",
-                lineHeight: "16px"
-              }}
-            >
-              {row.period_type}
-            </span>
-          )}
-          <span className="badge bg-light text-dark border align-self-start">
-            {formatPeriodDisplay(row.period_label || row.period_date)}
-          </span>
-        </div>
+        <span className="text-dark">
+          {formatPeriodDisplay(row.period_label || row.period_date)}
+        </span>
       ),
     },
     {
@@ -682,11 +761,9 @@ const BillingApprovals = () => {
       cell: (row) => {
         const pct = parseFloat(row.discount_pct) || 0;
         return pct > 0 ? (
-          <span className="badge bg-danger-subtle text-danger border border-danger-subtle fw-medium">
-            {pct}% off
-          </span>
+          <span className="text-dark">{pct}% off</span>
         ) : (
-          <span className="text-muted small">—</span>
+          <span className="text-muted">—</span>
         );
       },
     },
@@ -696,126 +773,19 @@ const BillingApprovals = () => {
       sortable: true,
       minWidth: "130px",
       cell: (row) => (
-        <span className="fw-bold text-info fs-6">
+        <span className="text-dark fw-semibold">
           £{parseFloat(row.net_amount || 0).toFixed(2)}
         </span>
       ),
-    },
-    {
-      name: "Revenue Split",
-      selector: (row) => (row.contributors || []).map((c) => `${c.staff_name} (${parseFloat(c.pct).toFixed(0)}%)`).join(", "),
-      minWidth: "220px",
-      cell: (row) => {
-        const list = row.contributors || [];
-        if (!list.length) return <span className="text-muted small">—</span>;
-
-        // Show 1 contributor badge, and if more, show +X more badge
-        const first = list[0];
-        return (
-          <div className="d-flex align-items-center gap-1 flex-wrap">
-            <span
-              className="badge bg-white text-dark border fw-normal text-truncate text-start"
-              style={{ lineHeight: "1.4", padding: "4px 8px", fontSize: "11.5px", maxWidth: "160px" }}
-              title={`${first.staff_name} (${parseFloat(first.pct).toFixed(0)}%)`}
-            >
-              {first.staff_name} <span className="fw-semibold text-primary">({parseFloat(first.pct).toFixed(0)}%)</span>
-            </span>
-            {list.length > 1 && (
-              <span
-                className="badge bg-light text-muted border px-2 py-1 fw-semibold cursor-pointer"
-                style={{ fontSize: "11px" }}
-                title={list.slice(1).map((c) => `${c.staff_name} (${parseFloat(c.pct).toFixed(0)}%)`).join("\n")}
-                onClick={() => setViewDetailsModal(row)}
-              >
-                +{list.length - 1} more
-              </span>
-            )}
-          </div>
-        );
-      },
     },
     {
       name: "Status",
       selector: (row) => row.status,
       sortable: true,
       minWidth: "260px",
-      cell: (row) => {
-        const st = (row.status || "").toLowerCase();
-        if (st === "invoiced") {
-          return (
-            <span className="badge bg-success-subtle text-success border border-success-subtle px-3 py-1 fw-bold d-inline-flex align-items-center gap-1 text-nowrap" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
-              <CheckCheck size={14} /> Invoiced
-            </span>
-          );
-        }
-        if (st.includes("credit control")) {
-          return (
-            <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 fw-bold d-inline-flex align-items-center gap-1 text-nowrap" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
-              <Check size={14} /> Sent to Credit Control
-            </span>
-          );
-        }
-        if (st.includes("approved")) {
-          return (
-            <span className="badge bg-success-subtle text-success border border-success-subtle px-3 py-1 fw-bold d-inline-flex align-items-center gap-1 text-nowrap" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
-              <Check size={14} /> Approved
-            </span>
-          );
-        }
-        if (st.includes("return")) {
-          return (
-            <span
-              className="badge px-3 py-1 fw-bold d-inline-flex align-items-center gap-1 shadow-sm text-nowrap"
-              style={{
-                backgroundColor: "#fff8e6",
-                color: "#b76e00",
-                border: "1px solid #ffd591",
-                fontSize: "12px",
-                whiteSpace: "nowrap"
-              }}
-            >
-              <RotateCcw size={14} /> Returned
-            </span>
-          );
-        }
-        if (st === "draft") {
-          return (
-            <span
-              className="badge px-3 py-1 fw-bold d-inline-flex align-items-center gap-1 shadow-sm text-nowrap"
-              style={{
-                backgroundColor: "#f5f5f5",
-                color: "#595959",
-                border: "1px solid #d9d9d9",
-                fontSize: "12px",
-                whiteSpace: "nowrap"
-              }}
-            >
-              Draft
-            </span>
-          );
-        }
-        if (st.includes("reject")) {
-          return (
-            <span className="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-1 fw-bold d-inline-flex align-items-center gap-1 text-nowrap" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
-              Rejected
-            </span>
-          );
-        }
-        return (
-          <span
-            className="badge px-3 py-1 fw-bold d-inline-flex align-items-center gap-1 shadow-sm text-nowrap"
-            style={{
-              backgroundColor: "#e6f7ff",
-              color: "#0070ba",
-              border: "1px solid #91d5ff",
-              fontSize: "12px",
-              whiteSpace: "nowrap"
-            }}
-          >
-            <Clock size={14} /> Pending Manager Approval
-          </span>
-        );
-      },
+      cell: (row) => (
+        <span className="text-dark">{row.status || "Pending Manager Approval"}</span>
+      ),
     },
     {
       name: "Action",
@@ -1131,7 +1101,7 @@ const BillingApprovals = () => {
                   <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
                     Client
                   </span>
-                  <div className="fw-bold text-dark fs-14 mt-1">
+                  <div className="fw-bold text-dark fs-14 mt-1" style={{ maxHeight: "90px", overflowY: "auto" }}>
                     {Array.isArray(viewDetailsModal.calc_json?.selected_clients) && viewDetailsModal.calc_json.selected_clients.length > 0
                       ? viewDetailsModal.calc_json.selected_clients.map((c) => c.label).filter(Boolean).join(", ")
                       : (viewDetailsModal.client_name || "-")}
@@ -1141,7 +1111,7 @@ const BillingApprovals = () => {
                   <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
                     Service
                   </span>
-                  <div className="fw-semibold text-dark fs-13 mt-1">
+                  <div className="fw-semibold text-dark fs-13 mt-1" style={{ maxHeight: "90px", overflowY: "auto" }}>
                     {Array.isArray(viewDetailsModal.calc_json?.selected_services) && viewDetailsModal.calc_json.selected_services.length > 0
                       ? viewDetailsModal.calc_json.selected_services.map((s) => s.label).filter(Boolean).join(", ")
                       : (viewDetailsModal.service_name || "-")}
@@ -1151,7 +1121,7 @@ const BillingApprovals = () => {
                   <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
                     Job Name
                   </span>
-                  <div className="fw-semibold text-dark fs-13 mt-1">
+                  <div className="fw-semibold text-dark fs-13 mt-1" style={{ maxHeight: "90px", overflowY: "auto" }}>
                     {Array.isArray(viewDetailsModal.calc_json?.selected_jobs) && viewDetailsModal.calc_json.selected_jobs.length > 0
                       ? viewDetailsModal.calc_json.selected_jobs.map((j) => j.label).filter(Boolean).join(", ")
                       : (viewDetailsModal.job_name || (viewDetailsModal.job_id ? `Job #${viewDetailsModal.job_id}` : "—"))}
@@ -1162,7 +1132,7 @@ const BillingApprovals = () => {
                     <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
                       Incomplete Jobs
                     </span>
-                    <div className="fw-semibold text-dark fs-13 mt-1">
+                    <div className="fw-semibold text-dark fs-13 mt-1" style={{ maxHeight: "90px", overflowY: "auto" }}>
                       {viewDetailsModal.calc_json.selected_incomplete_jobs.map((j) => j.label).filter(Boolean).join(", ")}
                     </div>
                   </div>
