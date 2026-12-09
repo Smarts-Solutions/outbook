@@ -47,6 +47,12 @@ const AVAILABLE_REPORTS = [
     desc: "Staff who haven't submitted timesheets",
     info: "Lists staff members who have not submitted their timesheets for the expected period.",
   },
+  {
+    key: "submit_timesheet_reminder",
+    name: "Submit Timesheet Reminder Report",
+    desc: "Reminder to submit pending timesheets",
+    info: "Sends reminder emails to staff members who have pending or unsubmitted timesheets.",
+  },
 ];
 
 const TriggerReportTest = () => {
