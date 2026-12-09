@@ -10,7 +10,7 @@ import {
 } from "../../../Services/Billing/BillingService";
 import { convertDate1 } from "../../../Utils/Comman_function";
 import CommanModal from "../../../Components/ExtraComponents/Modals/CommanModal";
-import { Check, CheckCheck, Eye, RotateCcw, Edit, X, Clock } from "lucide-react";
+import { Check, CheckCheck, CheckCircle, Eye, RotateCcw, Edit, X, Clock } from "lucide-react";
 import sweatalert from "sweetalert2";
 
 // Helper to format ISO dates (YYYY-MM-DD) to DD/MM/YYYY
@@ -83,6 +83,105 @@ const BillingApprovals = () => {
   useEffect(() => {
     fetchApprovalsData();
   }, []);
+
+  const [selectedApprovalIds, setSelectedApprovalIds] = useState([]);
+
+  const handleApproveSelected = async () => {
+    if (selectedApprovalIds.length === 0) return;
+    try {
+      const result = await sweatalert.fire({
+        title: `Approve ${selectedApprovalIds.length} Submission(s)?`,
+        text: "This will approve all selected billing entries and forward them to Credit Control.",
+        icon: "question",
+        showCancelButton: true,
+        confirmButtonText: `Yes, Approve (${selectedApprovalIds.length})`,
+        confirmButtonColor: "#26bdf0",
+      });
+      if (!result.isConfirmed) return;
+
+      let successCount = 0;
+      for (const id of selectedApprovalIds) {
+        const res = await managerApproveSubmissionApi(
+          { StaffUserId: staffDetails?.id || null, submission_id: id },
+          getAuthToken()
+        );
+        if (res && res.status) successCount++;
+      }
+
+      sweatalert.fire({
+        icon: "success",
+        title: "Approved!",
+        text: `${successCount} of ${selectedApprovalIds.length} submission(s) approved successfully.`,
+        confirmButtonColor: "#26bdf0",
+      });
+      setSelectedApprovalIds([]);
+      fetchApprovalsData();
+    } catch (err) {
+      console.error("Bulk approve error:", err);
+      sweatalert.fire({ icon: "error", title: "Error", text: "Failed to approve selected submissions." });
+    }
+  };
+
+  const handleRejectSelected = async () => {
+    if (selectedApprovalIds.length === 0) return;
+    const { value: text, isConfirmed } = await sweatalert.fire({
+      title: `Revert / Return ${selectedApprovalIds.length} Submission(s)?`,
+      html: `<p class="text-muted small mb-2">Please enter the reason or message for returning all <b>${selectedApprovalIds.length}</b> selected billing entries:</p>`,
+      input: "textarea",
+      inputPlaceholder: "Enter reason / message for revert...",
+      inputAttributes: {
+        "aria-label": "Enter reason or message",
+        rows: 3,
+      },
+      showCancelButton: true,
+      confirmButtonText: `Confirm Revert (${selectedApprovalIds.length})`,
+      confirmButtonColor: "#f06548",
+      cancelButtonText: "Cancel",
+      inputValidator: (value) => {
+        if (!value || !value.trim()) {
+          return "Please enter a message explaining why these billing entries are being reverted!";
+        }
+      },
+    });
+
+    if (!isConfirmed || !text) return;
+
+    try {
+      sweatalert.fire({
+        title: "Reverting...",
+        text: "Processing return for selected submissions...",
+        allowOutsideClick: false,
+        didOpen: () => {
+          sweatalert.showLoading();
+        },
+      });
+
+      let successCount = 0;
+      for (const id of selectedApprovalIds) {
+        const res = await managerReturnSubmissionApi(
+          {
+            StaffUserId: staffDetails?.id || null,
+            submission_id: id,
+            return_note: text.trim(),
+          },
+          getAuthToken()
+        );
+        if (res && res.status) successCount++;
+      }
+
+      sweatalert.fire({
+        icon: "success",
+        title: "Reverted!",
+        text: `${successCount} of ${selectedApprovalIds.length} submission(s) reverted with your note.`,
+        confirmButtonColor: "#26bdf0",
+      });
+      setSelectedApprovalIds([]);
+      fetchApprovalsData();
+    } catch (err) {
+      console.error("Bulk reject error:", err);
+      sweatalert.fire({ icon: "error", title: "Error", text: "Failed to revert selected submissions." });
+    }
+  };
 
   const handleApprove = async (id) => {
     try {
@@ -395,6 +494,59 @@ const BillingApprovals = () => {
 
   // Approvals columns: "Created At" is now placed at the very end right before "Actions"
   const approvalsColumns = [
+    {
+      name: (() => {
+        const pendingRows = submissions.filter((s) => {
+          const st = (s.status || "").toLowerCase();
+          return st === "pending manager approval" || st === "pending";
+        });
+        return (
+          <input
+            type="checkbox"
+            className="form-check-input"
+            disabled={pendingRows.length === 0}
+            checked={
+              pendingRows.length > 0 &&
+              pendingRows.every((s) => selectedApprovalIds.includes(s.id))
+            }
+            onChange={(e) => {
+              if (e.target.checked) {
+                setSelectedApprovalIds(pendingRows.map((s) => s.id));
+              } else {
+                setSelectedApprovalIds([]);
+              }
+            }}
+          />
+        );
+      })(),
+      width: "48px",
+      ignoreRowClick: true,
+      allowOverflow: true,
+      button: true,
+      cell: (row) => {
+        const st = (row.status || "").toLowerCase();
+        const isPending = st === "pending manager approval" || st === "pending";
+        if (!isPending) return null;
+        return (
+          <input
+            type="checkbox"
+            className="form-check-input"
+            checked={selectedApprovalIds.includes(row.id)}
+            onChange={(e) => {
+              if (e.target.checked) {
+                setSelectedApprovalIds((prev) =>
+                  prev.includes(row.id) ? prev : [...prev, row.id]
+                );
+              } else {
+                setSelectedApprovalIds((prev) =>
+                  prev.filter((id) => id !== row.id)
+                );
+              }
+            }}
+          />
+        );
+      },
+    },
     {
       name: "Submitted By",
       selector: (row) => row.submitted_by_name,
@@ -861,8 +1013,8 @@ const BillingApprovals = () => {
                 </button>
               )}
 
-            {/* Manager Approve (Only when user has management rights) */}
-            {canManage && row.status === "Pending Manager Approval" && (
+            {/* Manager Approve (Only when user has management rights and no rows are bulk-selected) */}
+            {canManage && row.status === "Pending Manager Approval" && selectedApprovalIds.length === 0 && (
               <button
                 type="button"
                 className="add-icon rounded-pills"
@@ -873,8 +1025,8 @@ const BillingApprovals = () => {
               </button>
             )}
 
-            {/* Return / Revert for correction with message (Only when user has management rights) */}
-            {canManage && row.status === "Pending Manager Approval" && (
+            {/* Return / Revert for correction with message (Only when user has management rights and no rows are bulk-selected) */}
+            {canManage && row.status === "Pending Manager Approval" && selectedApprovalIds.length === 0 && (
               <button
                 type="button"
                 className="delete-icon rounded-pills"
@@ -913,6 +1065,24 @@ const BillingApprovals = () => {
                 Review and approve billing submissions entered by team members before they go to Credit Control.
               </p>
             </div>
+            {selectedApprovalIds.length > 0 && (
+              <div className="d-flex align-items-center gap-2">
+                <button
+                  type="button"
+                  className="btn btn-info text-white d-flex align-items-center gap-2"
+                  onClick={handleApproveSelected}
+                >
+                  <CheckCircle size={16} /> Approve Selected ({selectedApprovalIds.length})
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger text-white d-flex align-items-center gap-2"
+                  onClick={handleRejectSelected}
+                >
+                  <RotateCcw size={16} /> Reject Selected ({selectedApprovalIds.length})
+                </button>
+              </div>
+            )}
 
           </div>
 
@@ -962,7 +1132,9 @@ const BillingApprovals = () => {
                     Client
                   </span>
                   <div className="fw-bold text-dark fs-14 mt-1">
-                    {viewDetailsModal.client_name || "-"}
+                    {Array.isArray(viewDetailsModal.calc_json?.selected_clients) && viewDetailsModal.calc_json.selected_clients.length > 0
+                      ? viewDetailsModal.calc_json.selected_clients.map((c) => c.label).filter(Boolean).join(", ")
+                      : (viewDetailsModal.client_name || "-")}
                   </div>
                 </div>
                 <div className="col-md-6">
@@ -970,7 +1142,9 @@ const BillingApprovals = () => {
                     Service
                   </span>
                   <div className="fw-semibold text-dark fs-13 mt-1">
-                    {viewDetailsModal.service_name || "-"}
+                    {Array.isArray(viewDetailsModal.calc_json?.selected_services) && viewDetailsModal.calc_json.selected_services.length > 0
+                      ? viewDetailsModal.calc_json.selected_services.map((s) => s.label).filter(Boolean).join(", ")
+                      : (viewDetailsModal.service_name || "-")}
                   </div>
                 </div>
                 <div className="col-md-6">
@@ -978,9 +1152,21 @@ const BillingApprovals = () => {
                     Job Name
                   </span>
                   <div className="fw-semibold text-dark fs-13 mt-1">
-                    {viewDetailsModal.job_name || (viewDetailsModal.job_id ? `Job #${viewDetailsModal.job_id}` : "—")}
+                    {Array.isArray(viewDetailsModal.calc_json?.selected_jobs) && viewDetailsModal.calc_json.selected_jobs.length > 0
+                      ? viewDetailsModal.calc_json.selected_jobs.map((j) => j.label).filter(Boolean).join(", ")
+                      : (viewDetailsModal.job_name || (viewDetailsModal.job_id ? `Job #${viewDetailsModal.job_id}` : "—"))}
                   </div>
                 </div>
+                {Array.isArray(viewDetailsModal.calc_json?.selected_incomplete_jobs) && viewDetailsModal.calc_json.selected_incomplete_jobs.length > 0 && (
+                  <div className="col-md-6">
+                    <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
+                      Incomplete Jobs
+                    </span>
+                    <div className="fw-semibold text-dark fs-13 mt-1">
+                      {viewDetailsModal.calc_json.selected_incomplete_jobs.map((j) => j.label).filter(Boolean).join(", ")}
+                    </div>
+                  </div>
+                )}
                 <div className="col-md-6">
                   <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
                     Save Date

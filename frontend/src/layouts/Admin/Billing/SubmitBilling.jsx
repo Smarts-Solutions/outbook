@@ -240,25 +240,28 @@ export const SubmitBilling = () => {
   );
   const [selectedClient, setSelectedClient] = useState(
     editData?.client_id
-      ? {
+      ? [{
         value: editData.client_id,
         label: editData.client_name || ("Client #" + editData.client_id),
         client_id: editData.client_id,
         customer_id: editData.customer_id,
-      }
-      : null
+      }]
+      : []
   );
   const [loadingClients, setLoadingClients] = useState(false);
 
   const [jobsList, setJobsList] = useState([]);
-  const [selectedJob, setSelectedJob] = useState(null);
+  const [selectedJob, setSelectedJob] = useState([]);
   // Safe helper alias in case any leftover callback references setSelectedJobs
   const setSelectedJobs = (val) => {
-    if (!val || (Array.isArray(val) && val.length === 0)) setSelectedJob(null);
+    if (!val || (Array.isArray(val) && val.length === 0)) setSelectedJob([]);
     else if (Array.isArray(val)) setSelectedJob(val[0]);
     else setSelectedJob(val);
   };
   const [loadingJobs, setLoadingJobs] = useState(false);
+  const [incompleteJobsList, setIncompleteJobsList] = useState([]);
+  const [selectedIncompleteJob, setSelectedIncompleteJob] = useState([]);
+  const [loadingIncompleteJobs, setLoadingIncompleteJobs] = useState(false);
 
   const [servicesList, setServicesList] = useState(
     editData?.service_id
@@ -272,11 +275,11 @@ export const SubmitBilling = () => {
   );
   const [selectedService, setSelectedService] = useState(
     editData?.service_id
-      ? {
+      ? [{
         value: editData.service_id,
         label: editData.service_name || ("Service #" + editData.service_id),
-      }
-      : null
+      }]
+      : []
   );
   const [loadingServices, setLoadingServices] = useState(false);
 
@@ -292,6 +295,13 @@ export const SubmitBilling = () => {
     setEditSubmissionId(editData.id);
     setEditStatus(editData.status || null);
 
+    // 0. Billing Month
+    if (editData.billing_month || editData.billing_period_month) {
+      setBillingMonth(editData.billing_month || editData.billing_period_month);
+    } else if (activeBillingMonth) {
+      setBillingMonth(activeBillingMonth);
+    }
+
     // 1. Practice / Customer
     if (editData.customer_id) {
       setPractice({
@@ -300,35 +310,54 @@ export const SubmitBilling = () => {
       });
     }
 
+    let calcMeta = null;
+    try {
+      calcMeta = typeof editData.calc_json === "string" ? JSON.parse(editData.calc_json) : editData.calc_json;
+    } catch {
+      calcMeta = null;
+    }
+
     // 2. Client
-    if (editData.client_id) {
+    if (Array.isArray(calcMeta?.selected_clients) && calcMeta.selected_clients.length > 0) {
+      setSelectedClient(calcMeta.selected_clients);
+      setClientsList(calcMeta.selected_clients);
+      prevClientIdRef.current = calcMeta.selected_clients.map((c) => c.value).join(",");
+    } else if (editData.client_id) {
       const clientObj = {
         value: editData.client_id,
         label: editData.client_name || ("Client #" + editData.client_id),
         client_id: editData.client_id,
         customer_id: editData.customer_id,
       };
-      setSelectedClient(clientObj);
+      setSelectedClient([clientObj]);
       setClientsList([clientObj]);
-      prevClientIdRef.current = editData.client_id;
+      prevClientIdRef.current = String(editData.client_id);
     }
 
     // 3. Service
-    if (editData.service_id) {
+    if (Array.isArray(calcMeta?.selected_services) && calcMeta.selected_services.length > 0) {
+      setSelectedService(calcMeta.selected_services);
+      setServicesList(calcMeta.selected_services);
+    } else if (editData.service_id) {
       const serviceObj = {
         value: editData.service_id,
         label: editData.service_name || ("Service #" + editData.service_id),
       };
-      setSelectedService(serviceObj);
+      setSelectedService([serviceObj]);
       setServicesList([serviceObj]);
     }
 
-    // 4. Job
-    if (editData.job_id) {
-      setSelectedJob({
+    // 4. Job & Incomplete Job
+    if (Array.isArray(calcMeta?.selected_jobs) && calcMeta.selected_jobs.length > 0) {
+      setSelectedJob(calcMeta.selected_jobs);
+    } else if (editData.job_id) {
+      setSelectedJob([{
         value: editData.job_id,
         label: editData.job_name || ("Job #" + editData.job_id),
-      });
+      }]);
+    }
+    if (Array.isArray(calcMeta?.selected_incomplete_jobs) && calcMeta.selected_incomplete_jobs.length > 0) {
+      setSelectedIncompleteJob(calcMeta.selected_incomplete_jobs);
     }
 
     // 5. Period
@@ -530,11 +559,11 @@ export const SubmitBilling = () => {
 
   // Reset Step 2 (Client, Service, Period) & Step 3
   const resetStep2And3States = () => {
-    setSelectedClient(null);
-    setSelectedService(null);
+    setSelectedClient([]);
+    setSelectedService([]);
     setServicesList([]);
     setJobsList([]);
-    setSelectedJob(null);
+    setSelectedJob([]);
     setJobTypesList([]);
     setSelectedJobType(null);
     setAssignmentName("");
@@ -577,25 +606,27 @@ export const SubmitBilling = () => {
 
   // 2. Fetch Services STRICTLY from the Selected Client's existing jobs
   useEffect(() => {
-    if (!selectedClient || !selectedClient.value) {
+    const clientIds = Array.isArray(selectedClient)
+      ? selectedClient.map((c) => c.value).filter(Boolean)
+      : selectedClient?.value
+        ? [selectedJob?.client_id || (Array.isArray(selectedClient) ? selectedClient[0]?.value : selectedClient?.value)]
+        : [];
+    const clientIdsKey = clientIds.join(",");
+
+    if (clientIds.length === 0) {
       prevClientIdRef.current = null;
       setServicesList([]);
-      setSelectedService(null);
+      setSelectedService([]);
       resetStep3States();
       return;
     }
 
     // Prevent duplicate calls if client has not changed
-    if (prevClientIdRef.current === selectedClient.value) {
+    if (prevClientIdRef.current === clientIdsKey) {
       return;
     }
 
-    prevClientIdRef.current = selectedClient.value;
-    setSelectedService(null);
-    setPeriodType("");
-    setPeriodDate("");
-    setRawDateValue("");
-    resetStep3States();
+    prevClientIdRef.current = clientIdsKey;
 
     // Fetch services strictly belonging to this client's jobs
     const fetchClientServices = async () => {
@@ -604,7 +635,7 @@ export const SubmitBilling = () => {
         const staffDetailsStr = localStorage.getItem("staffDetails");
         const staffDetails = staffDetailsStr ? JSON.parse(staffDetailsStr) : null;
         const res = await getServicesByClientBilling(
-          { client_id: selectedClient.value, StaffUserId: staffDetails?.id || staffDetails?.staff_id },
+          { client_id: clientIds, StaffUserId: staffDetails?.id || staffDetails?.staff_id },
           getAuthToken()
         );
         if (res && res.status && Array.isArray(res.data)) {
@@ -643,7 +674,7 @@ export const SubmitBilling = () => {
               foundService = formatted[0]; // fallback to first if not matching
             }
             if (foundService) {
-              setSelectedService(foundService);
+              setSelectedService([foundService]);
               // Ensure editData's period_type and period_date are in the service's period_types so dropdowns display them
               if (editData.period_type && editData.period_date) {
                 if (!Array.isArray(foundService.period_types)) {
@@ -659,8 +690,13 @@ export const SubmitBilling = () => {
                 }
               }
             }
-          } else if (formatted.length === 1) {
-            setSelectedService(formatted[0]);
+          } else {
+            setSelectedService((prev) => {
+              const prevList = Array.isArray(prev) ? prev : prev ? [prev] : [];
+              const stillValid = formatted.filter((s) => prevList.some((p) => p.value === s.value));
+              if (stillValid.length > 0) return stillValid;
+              return formatted.length === 1 ? [formatted[0]] : [];
+            });
           }
         } else {
           if (editData?.service_id) {
@@ -673,7 +709,7 @@ export const SubmitBilling = () => {
               }] : [],
             };
             setServicesList([fallbackService]);
-            setSelectedService(fallbackService);
+            setSelectedService([fallbackService]);
             if (editData.period_type) setPeriodType(editData.period_type);
             if (editData.period_date) {
               setRawDateValue(editData.period_date);
@@ -696,9 +732,21 @@ export const SubmitBilling = () => {
 
   // Fetch Completed Jobs when Customer, Client, and Service are selected
   useEffect(() => {
-    if (!practice?.value || !selectedClient?.value || !selectedService?.value) {
+    const clientIds = Array.isArray(selectedClient)
+      ? selectedClient.map((c) => c.value).filter(Boolean)
+      : selectedClient?.value
+        ? [selectedJob?.client_id || (Array.isArray(selectedClient) ? selectedClient[0]?.value : selectedClient?.value)]
+        : [];
+
+    const serviceIds = Array.isArray(selectedService)
+      ? selectedService.map((s) => s.value).filter(Boolean)
+      : selectedService?.value
+        ? [(selectedJob?.service_id || (Array.isArray(selectedService) ? selectedService[0]?.value : selectedService?.value))]
+        : [];
+
+    if (!practice?.value || clientIds.length === 0 || serviceIds.length === 0) {
       setJobsList([]);
-      setSelectedJob(null);
+      setSelectedJob([]);
       return;
     }
 
@@ -713,8 +761,8 @@ export const SubmitBilling = () => {
         const res = await getJobsBilling(
           {
             customer_id: practice.value,
-            client_id: selectedClient.value,
-            service_id: selectedService.value,
+            client_id: clientIds,
+            service_id: serviceIds,
             StaffUserId: currentStaffId,
             status_type: ["6", "7", "17", "18", "19", "20"], // All Completed statuses (Completed, Draft Sent, Update Sent, Filed, etc.)
           },
@@ -790,20 +838,20 @@ export const SubmitBilling = () => {
             }
           } else {
             // No auto-selection when user creates new billing: let user choose job explicitly
-            setSelectedJob(null);
+            setSelectedJob([]);
             setPeriodType("");
             setRawDateValue("");
             setPeriodDate("");
           }
         } else {
           setJobsList([]);
-          setSelectedJob(null);
+          setSelectedJob([]);
         }
       } catch (err) {
         console.error("Error fetching completed jobs:", err);
         if (isSubscribed) {
           setJobsList([]);
-          setSelectedJob(null);
+          setSelectedJob([]);
         }
       } finally {
         if (isSubscribed) setLoadingJobs(false);
@@ -811,6 +859,82 @@ export const SubmitBilling = () => {
     };
 
     fetchCompletedJobs();
+
+    return () => {
+      isSubscribed = false;
+    };
+  }, [practice, selectedClient, selectedService]);
+
+  // Fetch Incomplete (Not Completed) Jobs when Customer, Client, and Service are selected
+  useEffect(() => {
+    const clientIds = Array.isArray(selectedClient)
+      ? selectedClient.map((c) => c.value).filter(Boolean)
+      : selectedClient?.value
+        ? [selectedClient.value]
+        : [];
+    const serviceIds = Array.isArray(selectedService)
+      ? selectedService.map((s) => s.value).filter(Boolean)
+      : selectedService?.value
+        ? [selectedService.value]
+        : [];
+
+    if (!practice?.value || clientIds.length === 0) {
+      setIncompleteJobsList([]);
+      setSelectedIncompleteJob([]);
+      return;
+    }
+
+    let isSubscribed = true;
+    const fetchIncompleteJobs = async () => {
+      try {
+        setLoadingIncompleteJobs(true);
+        const staffDetailsStr = localStorage.getItem("staffDetails");
+        const staffDetails = staffDetailsStr ? JSON.parse(staffDetailsStr) : null;
+        const currentStaffId = staffDetails?.id || staffDetails?.staff_id;
+
+        const res = await getJobsBilling(
+          {
+            customer_id: practice.value,
+            client_id: clientIds,
+            ...(serviceIds.length > 0 ? { service_id: serviceIds } : {}),
+            StaffUserId: currentStaffId,
+            status_type: "not_completed",
+          },
+          getAuthToken()
+        );
+
+        if (!isSubscribed) return;
+
+        if (res && res.status && Array.isArray(res.data)) {
+          const formatted = res.data.map((j) => ({
+            value: j.job_id,
+            label: j.job_code_id || ("Job #" + j.job_id),
+            client_id: j.client_id,
+            service_id: j.service_id,
+            raw_job: j,
+          }));
+          setIncompleteJobsList(formatted);
+          setSelectedIncompleteJob((prev) =>
+            Array.isArray(prev)
+              ? formatted.filter((item) => prev.some((sj) => sj.value === item.value))
+              : []
+          );
+        } else {
+          setIncompleteJobsList([]);
+          setSelectedIncompleteJob([]);
+        }
+      } catch (err) {
+        console.error("Error fetching incomplete jobs:", err);
+        if (isSubscribed) {
+          setIncompleteJobsList([]);
+          setSelectedIncompleteJob([]);
+        }
+      } finally {
+        if (isSubscribed) setLoadingIncompleteJobs(false);
+      }
+    };
+
+    fetchIncompleteJobs();
 
     return () => {
       isSubscribed = false;
@@ -1057,9 +1181,10 @@ export const SubmitBilling = () => {
   // Synchronize periodDate whenever periodType or structured sub-input states change
   useEffect(() => {
     // If the job already has a fixed period_date from its Other Data and periodType matches, keep it fixed
-    if (selectedJob?.raw_job?.period_date && periodType === selectedJob.raw_job.period_type) {
-      setPeriodDate(selectedJob.raw_job.period_date);
-      setRawDateValue(selectedJob.raw_job.period_date);
+    const primaryJob = Array.isArray(selectedJob) ? selectedJob[0] : selectedJob;
+    if (primaryJob?.raw_job?.period_date && periodType === primaryJob.raw_job.period_type) {
+      setPeriodDate(primaryJob.raw_job.period_date);
+      setRawDateValue(primaryJob.raw_job.period_date);
       return;
     }
 
@@ -1149,7 +1274,7 @@ export const SubmitBilling = () => {
     }
 
     const fetchTimesheetStaff = async () => {
-      if (!practice?.value || !selectedClient?.value) {
+      if (!practice?.value || !(Array.isArray(selectedClient) ? selectedClient.length > 0 : selectedClient)?.value) {
         setTimesheetStaffList([]);
         return;
       }
@@ -1158,10 +1283,10 @@ export const SubmitBilling = () => {
         setLoadingContributors(true);
         const payload = {
           customer_id: practice.value,
-          client_id: selectedClient.value,
+          client_id: selectedJob?.client_id || (Array.isArray(selectedClient) ? selectedClient[0]?.value : selectedClient?.value),
           service_id: selectedService?.value || null,
           period_date: periodDate || null,
-          job_id: selectedJob?.value || null,
+          job_id: (Array.isArray(selectedJob) ? selectedJob[0]?.value : selectedJob?.value) || (Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob[0]?.value : selectedIncompleteJob?.value) || null,
         };
 
         const res = await getTimesheetContributorsBilling(payload, getAuthToken());
@@ -1341,7 +1466,7 @@ export const SubmitBilling = () => {
     }
     let match = null;
     if (selectedService?.value) {
-      match = customisedModelData.details.find((c) => String(c.service_id) === String(selectedService.value));
+      match = customisedModelData.details.find((c) => String(c.service_id) === String((selectedJob?.service_id || (Array.isArray(selectedService) ? selectedService[0]?.value : selectedService?.value))));
     }
     if (!match) {
       match = customisedModelData.details[0];
@@ -1616,7 +1741,7 @@ export const SubmitBilling = () => {
       return;
     }
 
-    if (!selectedClient || !selectedClient.value) {
+    if (!(Array.isArray(selectedClient) ? selectedClient.length > 0 : Boolean(selectedClient?.value))) {
       sweatalert.fire({
         icon: "warning",
         title: "Client Required",
@@ -1626,7 +1751,7 @@ export const SubmitBilling = () => {
       return;
     }
 
-    if (!selectedService || !selectedService.value) {
+    if (!selectedService || !(selectedJob?.service_id || (Array.isArray(selectedService) ? selectedService[0]?.value : selectedService?.value))) {
       sweatalert.fire({
         icon: "warning",
         title: "Service Required",
@@ -1636,11 +1761,13 @@ export const SubmitBilling = () => {
       return;
     }
 
-    if (!selectedJob || !selectedJob.value) {
+    const hasCompletedJob = Array.isArray(selectedJob) ? selectedJob.length > 0 : Boolean(selectedJob?.value);
+    const hasIncompleteJob = Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob.length > 0 : Boolean(selectedIncompleteJob?.value);
+    if (!hasCompletedJob && !hasIncompleteJob) {
       sweatalert.fire({
         icon: "warning",
         title: "Job Required",
-        text: "Please select a completed Job in Step 2.",
+        text: "Please select at least one Job or Incomplete Job in Step 2.",
         confirmButtonColor: "#26bdf0",
       });
       return;
@@ -1761,6 +1888,7 @@ export const SubmitBilling = () => {
       }
     }
 
+    /* Temporarily disabled Revenue Split allocation check
     if (!isFullyAllocated) {
       sweatalert.fire({
         icon: "warning",
@@ -1770,6 +1898,7 @@ export const SubmitBilling = () => {
       });
       return;
     }
+    */
 
     // If this submission was already submitted (e.g. Pending Manager Approval, Returned, etc.), draft save is not permitted
     const isAlreadySubmitted = Boolean(
@@ -1869,6 +1998,10 @@ export const SubmitBilling = () => {
         discountAmt: discountAmt,
         netAmount: netAmount,
         grandTotal: netAmount,
+        selected_clients: Array.isArray(selectedClient) ? selectedClient.map((c) => ({ value: c.value, label: c.label, client_id: c.client_id || c.value })) : [],
+        selected_services: Array.isArray(selectedService) ? selectedService.map((s) => ({ value: s.value, label: s.label })) : [],
+        selected_jobs: Array.isArray(selectedJob) ? selectedJob.map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, raw_job: j.raw_job || null })) : [],
+        selected_incomplete_jobs: Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob.map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, raw_job: j.raw_job || null })) : [],
       };
 
       const payload = {
@@ -1876,9 +2009,9 @@ export const SubmitBilling = () => {
         edit_submission_id: editSubmissionId || null,
         submission_id: editSubmissionId || null,
         customer_id: practice.value,
-        client_id: selectedClient.value,
-        service_id: selectedService.value,
-        job_id: selectedJob?.value || null,
+        client_id: selectedJob?.client_id || (Array.isArray(selectedClient) ? selectedClient[0]?.value : selectedClient?.value),
+        service_id: (selectedJob?.service_id || (Array.isArray(selectedService) ? selectedService[0]?.value : selectedService?.value)),
+        job_id: (Array.isArray(selectedJob) ? selectedJob[0]?.value : selectedJob?.value) || (Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob[0]?.value : selectedIncompleteJob?.value) || null,
         period_type: periodType,
         period_date: periodDate,
         period_label: periodLabel,
@@ -2000,7 +2133,7 @@ export const SubmitBilling = () => {
   };
 
   const handleStep2Continue = () => {
-    if (!selectedClient || !selectedClient.value) {
+    if (!(Array.isArray(selectedClient) ? selectedClient.length > 0 : Boolean(selectedClient?.value))) {
       sweatalert.fire({
         icon: "warning",
         title: "Client Required",
@@ -2010,7 +2143,7 @@ export const SubmitBilling = () => {
       return false;
     }
 
-    if (!selectedService || !selectedService.value) {
+    if (!selectedService || !(selectedJob?.service_id || (Array.isArray(selectedService) ? selectedService[0]?.value : selectedService?.value))) {
       sweatalert.fire({
         icon: "warning",
         title: "Service Required",
@@ -2020,11 +2153,13 @@ export const SubmitBilling = () => {
       return false;
     }
 
-    if (!selectedJob || !selectedJob.value) {
+    const hasCompletedJob = Array.isArray(selectedJob) ? selectedJob.length > 0 : Boolean(selectedJob?.value);
+    const hasIncompleteJob = Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob.length > 0 : Boolean(selectedIncompleteJob?.value);
+    if (!hasCompletedJob && !hasIncompleteJob) {
       sweatalert.fire({
         icon: "warning",
         title: "Job Required",
-        text: "Please select a completed Job before continuing.",
+        text: "Please select at least one Job or Incomplete Job before continuing.",
         confirmButtonColor: "#26bdf0",
       });
       return false;
@@ -2096,7 +2231,9 @@ export const SubmitBilling = () => {
                         handleStep1Continue();
                         return;
                       }
-                      if (!selectedClient || !selectedClient.value || !selectedService || !selectedService.value || !periodType || !periodDate?.trim()) {
+                      const hasClient = Array.isArray(selectedClient) ? selectedClient.length > 0 : Boolean(selectedClient?.value);
+                      const hasService = Array.isArray(selectedService) ? selectedService.length > 0 : Boolean(selectedService?.value);
+                      if (!hasClient || !hasService || !periodType || !periodDate?.trim()) {
                         handleStep2Continue();
                         return;
                       }
@@ -2118,7 +2255,21 @@ export const SubmitBilling = () => {
                     <div className="col-lg-4 col-md-4">
                       <label className="form-label fw-medium">Billing Period (Month)</label>
                       <input
-                        type="month"
+                        type={billingMonth ? "month" : "text"}
+                        placeholder="Select Billing Month..."
+                        onFocus={(e) => {
+                          e.target.type = "month";
+                          setTimeout(() => {
+                            try { e.target.showPicker?.(); } catch {}
+                          }, 0);
+                        }}
+                        onClick={(e) => {
+                          e.target.type = "month";
+                          try { e.target.showPicker?.(); } catch {}
+                        }}
+                        onBlur={(e) => {
+                          if (!e.target.value) e.target.type = "text";
+                        }}
                         className="form-control shadow-sm rounded-pill"
                         style={{ height: "38px" }}
                         max={activeBillingMonth}
@@ -2293,8 +2444,9 @@ export const SubmitBilling = () => {
                         Client Name
                       </label>
                       <Select
+                        isMulti={true}
                         isClearable={true}
-                        closeMenuOnSelect={true}
+                        closeMenuOnSelect={false}
                         className="shadow-sm select-staff rounded-pill"
                         isSearchable={true}
                         isLoading={loadingClients}
@@ -2302,11 +2454,16 @@ export const SubmitBilling = () => {
                         options={clientsList}
                         value={selectedClient}
                         onChange={(selected) => {
-                          setSelectedClient(selected);
-                          setSelectedService(null);
-                          setSelectedJob(null);
-                          setJobsList([]);
-                          resetStep3States();
+                          const next = selected || [];
+                          setSelectedClient(next);
+                          if (next.length === 0) {
+                            setSelectedService([]);
+                            setSelectedJob([]);
+                            setSelectedIncompleteJob([]);
+                            setJobsList([]);
+                            setIncompleteJobsList([]);
+                            resetStep3States();
+                          }
                         }}
                         onInputChange={(val, actionMeta) => handleClientSearch(val, actionMeta)}
                         onMenuScrollToBottom={() => {
@@ -2345,26 +2502,25 @@ export const SubmitBilling = () => {
                         Service
                       </label>
                       <Select
+                        isMulti={true}
                         isClearable={true}
-                        closeMenuOnSelect={true}
+                        closeMenuOnSelect={false}
                         className="shadow-sm select-staff rounded-pill"
                         isSearchable={true}
                         isLoading={loadingServices}
-                        isDisabled={!selectedClient || loadingServices}
+                        isDisabled={!(Array.isArray(selectedClient) ? selectedClient.length > 0 : selectedClient) || loadingServices}
                         options={servicesList}
                         value={selectedService}
                         onChange={(selected) => {
-                          setSelectedService(selected);
-                          setSelectedJob(null);
-                          setJobsList([]);
-                          resetStep3States();
-                          // Period should be determined by the selected Job, so reset period on service change
-                          setPeriodType("");
-                          setRawDateValue("");
-                          setPeriodDate("");
+                          const next = selected || [];
+                          setSelectedService(next);
+                          if (next.length === 0) {
+                            setSelectedJob([]);
+                            setJobsList([]);
+                          }
                         }}
                         placeholder={
-                          !selectedClient
+                          !(Array.isArray(selectedClient) ? selectedClient.length > 0 : selectedClient)
                             ? "Select client first..."
                             : loadingServices
                               ? "Loading services..."
@@ -2397,61 +2553,41 @@ export const SubmitBilling = () => {
                         )}
                       </div>
                       <Select
+                        isMulti={true}
                         isClearable={true}
-                        closeMenuOnSelect={true}
+                        closeMenuOnSelect={false}
                         className="shadow-sm select-staff rounded-pill"
                         isSearchable={true}
                         isLoading={loadingJobs}
-                        isDisabled={!selectedService || loadingJobs}
+                        isDisabled={!(Array.isArray(selectedService) ? selectedService.length > 0 : selectedService) || loadingJobs}
                         options={jobsList}
                         value={selectedJob}
                         onChange={(selected) => {
-                          if (selected?.raw_job?.existing_billing_status) {
-                            const isSameAsEditing = editData?.job_id && (Number(editData.job_id) === Number(selected.value));
-                            if (!isSameAsEditing) {
-                              const existingStatus = selected.raw_job.existing_billing_status;
-                              sweatalert.fire({
-                                icon: "warning",
-                                title: "Billing Already Exists!",
-                                html: `A billing submission for this job has already been created.<br/><br/><b>Status:</b> <span class="badge bg-primary text-white">${existingStatus}</span><br/><br/>You cannot submit a duplicate bill for this job. If changes are needed, please edit the existing entry from the <b>Approvals</b> tab.`,
-                                confirmButtonText: "Okay",
-                                confirmButtonColor: "#0070ba",
-                              });
-                              setSelectedJob(null);
-                              setPeriodType("");
-                              setRawDateValue("");
-                              setPeriodDate("");
-                              return;
-                            }
+                          const selectedList = Array.isArray(selected) ? selected : selected ? [selected] : [];
+                          const blockedJob = selectedList.find((item) => {
+                            if (!item?.raw_job?.existing_billing_status) return false;
+                            const isSameAsEditing = editData?.job_id && (Number(editData.job_id) === Number(item.value));
+                            return !isSameAsEditing;
+                          });
+                          if (blockedJob) {
+                            const existingStatus = blockedJob.raw_job.existing_billing_status;
+                            sweatalert.fire({
+                              icon: "warning",
+                              title: "Billing Already Exists!",
+                              html: `A billing submission for this job has already been created.<br/><br/><b>Status:</b> <span class="badge bg-primary text-white">${existingStatus}</span><br/><br/>You cannot submit a duplicate bill for this job. If changes are needed, please edit the existing entry from the <b>Approvals</b> tab.`,
+                              confirmButtonText: "Okay",
+                              confirmButtonColor: "#0070ba",
+                            });
+                            const filtered = selectedList.filter((item) => item.value !== blockedJob.value);
+                            setSelectedJob(filtered);
+                            return;
                           }
-                          setSelectedJob(selected);
-                          const allowedTypes = selectedService?.value ? getAllowedPeriodTypesForService(selectedService.value) : [];
-                          const jType = selected?.raw_job?.period_type;
-                          const isValidJobType = Boolean(jType && allowedTypes.some(at => at.toLowerCase() === jType.toLowerCase()));
-
-                          if (isValidJobType) {
-                            const pDate = selected.raw_job.period_date;
-                            setPeriodType(jType);
-                            if (pDate) {
-                              setRawDateValue(pDate);
-                              setPeriodDate(pDate);
-                            } else {
-                              // If date was not filled in job's other data, keep date empty so user selects manually
-                              setRawDateValue("");
-                              setPeriodDate("");
-                            }
-                          } else {
-                            // If job has no frequency selected in Other Data, do NOT lock or force default!
-                            // Keep periodType empty so user selects the frequency from the dropdown
-                            setPeriodType("");
-                            setRawDateValue("");
-                            setPeriodDate("");
-                          }
+                          setSelectedJob(selectedList);
                         }}
                         placeholder={
-                          !selectedClient
+                          !(Array.isArray(selectedClient) ? selectedClient.length > 0 : selectedClient)
                             ? "Select client first..."
-                            : !selectedService
+                            : !(Array.isArray(selectedService) ? selectedService.length > 0 : selectedService)
                               ? "Select service first..."
                               : loadingJobs
                                 ? "Loading completed jobs..."
@@ -2461,16 +2597,45 @@ export const SubmitBilling = () => {
                         }
                       />
                     </div>
+
+                    {/* Incomplete / Pending Job */}
+                    <div className="col-md-4 mb-3">
+                      <label className="form-label fw-semibold" style={{ fontSize: "14px", color: "#344767" }}>
+                        Incomplete Job
+                      </label>
+                      <Select
+                        isMulti={true}
+                        isClearable={true}
+                        closeMenuOnSelect={false}
+                        className="shadow-sm select-staff rounded-pill"
+                        isSearchable={true}
+                        isLoading={loadingIncompleteJobs}
+                        isDisabled={!(Array.isArray(selectedClient) ? selectedClient.length > 0 : selectedClient) || loadingIncompleteJobs}
+                        options={incompleteJobsList}
+                        value={selectedIncompleteJob}
+                        onChange={(selected) => setSelectedIncompleteJob(selected || [])}
+                        placeholder={
+                          !(Array.isArray(selectedClient) ? selectedClient.length > 0 : selectedClient)
+                            ? "Select client first..."
+                            : loadingIncompleteJobs
+                              ? "Loading incomplete jobs..."
+                              : incompleteJobsList.length === 0
+                                ? "No incomplete jobs found"
+                                : "Select Incomplete Job..."
+                        }
+                      />
+                    </div>
                   </div>
 
                   {/* Billing Period row */}
                   {(() => {
-                    const isServiceSelected = Boolean(selectedService && selectedService.value);
-                    const serviceAllowedTypes = selectedService?.value ? getAllowedPeriodTypesForService(selectedService.value) : [];
+                    const primaryService = Array.isArray(selectedService) ? selectedService[0] : selectedService;
+                    const isServiceSelected = Boolean(primaryService?.value);
+                    const serviceAllowedTypes = primaryService?.value ? getAllowedPeriodTypesForService(primaryService.value) : [];
 
                     // Strictly build available period types from the service's allowed frequencies
                     let availablePeriodTypes = serviceAllowedTypes.map((sType) => {
-                      const matched = (selectedService?.period_types || []).find(
+                      const matched = (primaryService?.period_types || []).find(
                         (pt) => pt.type?.toLowerCase() === sType.toLowerCase()
                       );
                       return matched || { type: sType, dates: [] };
@@ -2552,6 +2717,10 @@ export const SubmitBilling = () => {
                       return list;
                     })();
 
+                    const isAnyJobSelected =
+                      (Array.isArray(selectedJob) ? selectedJob.length > 0 : Boolean(selectedJob?.value)) ||
+                      (Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob.length > 0 : Boolean(selectedIncompleteJob?.value));
+
                     return (
                       <div className="mb-4">
                         <div className="row g-4 align-items-end">
@@ -2569,7 +2738,7 @@ export const SubmitBilling = () => {
                             </div>
                             <select
                               className={`form-select shadow-sm rounded-pill ${isJobFrequencyLocked ? "bg-light text-dark fw-medium" : ""}`}
-                              disabled={!isServiceSelected || !selectedJob || isJobFrequencyLocked}
+                              disabled={!isServiceSelected || !isAnyJobSelected || isJobFrequencyLocked}
                               value={periodType || ""}
                               onChange={(e) => {
                                 const newType = e.target.value;
@@ -2578,7 +2747,7 @@ export const SubmitBilling = () => {
                             >
                               {!isServiceSelected ? (
                                 <option value="">Please select a service first</option>
-                              ) : !selectedJob ? (
+                              ) : !isAnyJobSelected ? (
                                 <option value="">Please select a job first</option>
                               ) : !hasJobPeriods ? (
                                 <option value="">No Billing Period Found</option>
@@ -2955,6 +3124,63 @@ export const SubmitBilling = () => {
                     );
                   })()}
 
+                  {/* Selected Jobs Summary Table */}
+                  {(() => {
+                    const completedRows = (Array.isArray(selectedJob) ? selectedJob : selectedJob ? [selectedJob] : []).map((j) => ({ ...j, _isIncomplete: false }));
+                    const incompleteRows = (Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob : selectedIncompleteJob ? [selectedIncompleteJob] : []).map((j) => ({ ...j, _isIncomplete: true }));
+                    const allSelectedJobs = [...completedRows, ...incompleteRows];
+                    if (allSelectedJobs.length === 0) return null;
+
+                    return (
+                      <div className="mt-4">
+                        <h6 className="fw-semibold mb-2" style={{ fontSize: "14px", color: "#344767" }}>
+                          Selected Jobs Summary ({allSelectedJobs.length})
+                        </h6>
+                        <div className="table-responsive rounded border">
+                          <table className="table table-sm table-hover mb-0 align-middle" style={{ fontSize: "13px" }}>
+                            <thead className="table-light">
+                              <tr>
+                                <th>Client Name</th>
+                                <th>Service</th>
+                                <th>Job ID</th>
+                                <th>Hours</th>
+                                <th>Job Period</th>
+                                <th>Status</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {allSelectedJobs.map((j, idx) => {
+                                const r = j.raw_job || {};
+                                const hours = r.total_hours || r.budgeted_hours || "-";
+                                const periodText = r.period_type
+                                  ? `${r.period_type}${r.period_date ? ` (${r.period_date})` : ""}`
+                                  : r.period_date || "-";
+                                const statusLabel = r.status_name || (j._isIncomplete ? "Incomplete" : "Completed");
+                                return (
+                                  <tr key={`${j.value}-${j._isIncomplete ? "inc" : "cmp"}-${idx}`}>
+                                    <td>{r.client_name || "-"}</td>
+                                    <td>{r.service_name || "-"}</td>
+                                    <td className="fw-medium">{r.job_code_id || j.label || "-"}</td>
+                                    <td>{hours}</td>
+                                    <td>{periodText}</td>
+                                    <td>
+                                      <span
+                                        className={`badge rounded-pill ${j._isIncomplete ? "bg-warning text-dark" : "bg-success text-white"}`}
+                                        style={{ fontSize: "11px" }}
+                                      >
+                                        {statusLabel}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* Actions Bar for Step 2 */}
                   <div className="d-flex align-items-center justify-content-between pt-4 mt-4 border-top">
                     <button
@@ -3115,7 +3341,7 @@ export const SubmitBilling = () => {
                                         className={`form-control form-control-sm text-center ${(parseFloat(fteAccountantQty) || 0) > parseFloat(fteModelData.details.number_of_accountants) ? "is-invalid border-danger text-danger fw-bold" : ""
                                           }`}
                                         value={fteAccountantQty}
-                                        onChange={(e) => setFteAccountantQty(e.target.value)}
+                                        onChange={(e) => setFteAccountantQty(e.target.value.replace(/^0+(?=\d)/, ""))}
                                       />
                                       {(parseFloat(fteAccountantQty) || 0) > parseFloat(fteModelData.details.number_of_accountants) && (
                                         <div className="text-danger small mt-1" style={{ fontSize: "11px" }}>
@@ -3145,7 +3371,7 @@ export const SubmitBilling = () => {
                                         className={`form-control form-control-sm text-center ${(parseFloat(fteBookkeeperQty) || 0) > parseFloat(fteModelData.details.number_of_bookkeepers) ? "is-invalid border-danger text-danger fw-bold" : ""
                                           }`}
                                         value={fteBookkeeperQty}
-                                        onChange={(e) => setFteBookkeeperQty(e.target.value)}
+                                        onChange={(e) => setFteBookkeeperQty(e.target.value.replace(/^0+(?=\d)/, ""))}
                                       />
                                       {(parseFloat(fteBookkeeperQty) || 0) > parseFloat(fteModelData.details.number_of_bookkeepers) && (
                                         <div className="text-danger small mt-1" style={{ fontSize: "11px" }}>
@@ -3530,7 +3756,7 @@ export const SubmitBilling = () => {
                             Nomisma Description Line:
                           </span>
                           <span className="fw-semibold text-dark">
-                            {selectedClient?.label || "Client"} - {selectedService?.label || "Service"} - {periodDate}
+                            {(Array.isArray(selectedClient) ? selectedClient.map((c) => c.label).join(", ") : selectedClient?.label) || "Client"} - {(Array.isArray(selectedService) ? selectedService.map((s) => s.label).join(", ") : selectedService?.label) || "Service"} - {periodDate}
                           </span>
                           {discountPctNum > 0 && (
                             <span
@@ -3557,7 +3783,8 @@ export const SubmitBilling = () => {
                     </div>
                   </div>
 
-                  {/* Revenue Split Section */}
+                  {/* Revenue Split Section (Temporarily Commented Out) */}
+                  {false && (
                   <div className="card border mb-4">
                     <div className="card-body p-3">
                       <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
@@ -3719,6 +3946,7 @@ export const SubmitBilling = () => {
                       )}
                     </div>
                   </div>
+                  )}
 
                   {/* Optional Remark Section (Matching Timesheet Style) */}
                   <div className="card border mb-4">
@@ -3766,7 +3994,7 @@ export const SubmitBilling = () => {
                         <button
                           type="button"
                           className="btn btn-info text-white d-flex align-items-center gap-2"
-                          disabled={grandTotal <= 0 || !isFullyAllocated || submitting}
+                          disabled={grandTotal <= 0 || submitting}
                           onClick={() => handleSubmit("save")}
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-check">
@@ -3780,7 +4008,7 @@ export const SubmitBilling = () => {
                       <button
                         type="button"
                         className="btn btn-outline-success d-flex align-items-center gap-2"
-                        disabled={grandTotal <= 0 || !isFullyAllocated || submitting}
+                        disabled={grandTotal <= 0 || submitting}
                         onClick={() => handleSubmit("submit")}
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-save">

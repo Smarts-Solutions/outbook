@@ -56,7 +56,7 @@ const CreditControl = () => {
         // 1. Ready To Invoice: manager approved entries waiting to be billed
         const approvedForCredit = res.data.filter((s) => {
           const st = (s.status || "").toLowerCase();
-          return st === "pending credit control approval" || st === "approved";
+          return st === "pending credit control approval" || st === "approved" || st === "invoiced";
         });
         setReadyToInvoiceList(approvedForCredit);
         setSelectedSubmissionIds((prev) => prev.filter((id) => approvedForCredit.some((item) => item.id === id)));
@@ -199,62 +199,36 @@ const CreditControl = () => {
     return parts.length > 0 ? parts.join(" | ") : "—";
   };
 
-  // Generate Bill Modal (prompts for Bill Number and Bill Date)
+  // Mark as Billed (simple Yes/No confirmation)
   const handleGenerateBill = async (row) => {
     const today = new Date().toISOString().split("T")[0];
     const defaultBillNum = `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
-    const { value: formValues, isConfirmed } = await sweatalert.fire({
-      title: "Generate Bill / Raise Invoice",
-      html: `
-        <div class="text-start fs-13 mb-3">
-          <div class="mb-1"><strong>Client:</strong> ${row.client_name || "Client"}</div>
-          <div class="mb-1"><strong>Customer:</strong> ${row.customer_name || "Customer"}</div>
-          <div class="mb-2"><strong>Net Amount:</strong> £${parseFloat(row.net_amount || 0).toFixed(2)}</div>
-        </div>
-        <div class="text-start mb-2">
-          <label class="form-label small fw-bold mb-1">Bill / Invoice Number *</label>
-          <input id="swal-bill-num" class="form-control form-control-sm" value="${defaultBillNum}" placeholder="e.g. INV-2026-0912" />
-        </div>
-        <div class="text-start">
-          <label class="form-label small fw-bold mb-1">Bill Date *</label>
-          <input id="swal-bill-date" type="date" class="form-control form-control-sm" value="${today}" />
-        </div>
-      `,
+    const { isConfirmed } = await sweatalert.fire({
+      title: "Mark as Billed?",
+      text: `Are you sure you want to mark ${row.client_name || "this submission"} (£${parseFloat(row.net_amount || 0).toFixed(2)}) as billed?`,
+      icon: "question",
       showCancelButton: true,
-      confirmButtonText: "Raise & Save Invoice",
+      confirmButtonText: "Yes",
+      cancelButtonText: "No",
       confirmButtonColor: "#26bdf0",
-      cancelButtonText: "Cancel",
-      preConfirm: () => {
-        const billNumber = document.getElementById("swal-bill-num").value;
-        const billDate = document.getElementById("swal-bill-date").value;
-        if (!billNumber || !billNumber.trim()) {
-          sweatalert.showValidationMessage("Please enter a valid Bill Number!");
-          return false;
-        }
-        if (!billDate) {
-          sweatalert.showValidationMessage("Please select a Bill Date!");
-          return false;
-        }
-        return { billNumber: billNumber.trim(), billDate };
-      },
     });
 
-    if (isConfirmed && formValues) {
+    if (isConfirmed) {
       try {
         const payload = {
           StaffUserId: staffDetails?.id || null,
           submission_id: row.id,
-          billNumber: formValues.billNumber,
-          billDate: formValues.billDate,
+          billNumber: defaultBillNum,
+          billDate: today,
         };
 
         const res = await markSubmissionBilledApi(payload, getAuthToken());
         if (res && res.status) {
           sweatalert.fire({
             icon: "success",
-            title: "Invoice Raised!",
-            text: `Invoice #${formValues.billNumber} generated successfully and moved to Invoice Register.`,
+            title: "Marked as Billed!",
+            text: "Submission has been marked as billed successfully.",
             confirmButtonColor: "#26bdf0",
           });
           setSelectedSubmissionIds((prev) => prev.filter((id) => id !== row.id));
@@ -263,12 +237,12 @@ const CreditControl = () => {
           sweatalert.fire({
             icon: "error",
             title: "Failed",
-            text: res?.message || "Could not raise invoice.",
+            text: res?.message || "Could not mark as billed.",
             confirmButtonColor: "#26bdf0",
           });
         }
       } catch (err) {
-        console.error("Generate bill error:", err);
+        console.error("Mark as billed error:", err);
       }
     }
   };
@@ -290,58 +264,31 @@ const CreditControl = () => {
     const today = new Date().toISOString().split("T")[0];
     const defaultBillNum = `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
-    const { value: formValues, isConfirmed } = await sweatalert.fire({
-      title: `Bulk Generate Bills (${selectedRows.length} Items)`,
-      html: `
-        <div class="text-start fs-13 mb-3 p-2 rounded" style="background-color: #f8fafc; border: 1px solid #e2e8f0;">
-          <div class="mb-1"><strong>Selected Bills:</strong> ${selectedRows.length} items</div>
-          <div class="mb-1"><strong>Combined Net Amount:</strong> £${totalAmount.toFixed(2)}</div>
-          <div class="text-muted" style="font-size: 11.5px;">All selected submissions will be marked as invoiced with the specified bill date and invoice prefix/number.</div>
-        </div>
-        <div class="text-start mb-2">
-          <label class="form-label small fw-bold mb-1">Common Bill / Invoice # (or Prefix) *</label>
-          <input id="swal-bulk-bill-num" class="form-control form-control-sm" value="${defaultBillNum}" placeholder="e.g. ${defaultBillNum}" />
-          <span class="text-muted" style="font-size: 11px;">Single bill # will apply to all, or leave formatted for batch group</span>
-        </div>
-        <div class="text-start">
-          <label class="form-label small fw-bold mb-1">Bill Date *</label>
-          <input id="swal-bulk-bill-date" type="date" class="form-control form-control-sm" value="${today}" />
-        </div>
-      `,
+    const { isConfirmed } = await sweatalert.fire({
+      title: `Mark ${selectedRows.length} Item(s) as Billed?`,
+      text: `Are you sure you want to mark ${selectedRows.length} selected submission(s) (£${totalAmount.toFixed(2)}) as billed?`,
+      icon: "question",
       showCancelButton: true,
-      confirmButtonText: `Generate Bills (${selectedRows.length})`,
+      confirmButtonText: "Yes",
+      cancelButtonText: "No",
       confirmButtonColor: "#26bdf0",
-      cancelButtonText: "Cancel",
-      preConfirm: () => {
-        const billNumber = document.getElementById("swal-bulk-bill-num").value;
-        const billDate = document.getElementById("swal-bulk-bill-date").value;
-        if (!billNumber || !billNumber.trim()) {
-          sweatalert.showValidationMessage("Please enter a Bill Number or Prefix!");
-          return false;
-        }
-        if (!billDate) {
-          sweatalert.showValidationMessage("Please select a Bill Date!");
-          return false;
-        }
-        return { billNumber: billNumber.trim(), billDate };
-      },
     });
 
-    if (isConfirmed && formValues) {
+    if (isConfirmed) {
       try {
         const payload = {
           StaffUserId: staffDetails?.id || null,
           submission_ids: selectedSubmissionIds,
-          billNumber: formValues.billNumber,
-          billDate: formValues.billDate,
+          billNumber: defaultBillNum,
+          billDate: today,
         };
 
         const res = await markSubmissionBilledApi(payload, getAuthToken());
         if (res && res.status) {
           sweatalert.fire({
             icon: "success",
-            title: "Bulk Invoices Raised!",
-            text: res.message || `${selectedRows.length} bills generated successfully and moved to Invoice Register.`,
+            title: "Marked as Billed!",
+            text: res.message || `${selectedRows.length} submission(s) marked as billed successfully.`,
             confirmButtonColor: "#26bdf0",
           });
           setSelectedSubmissionIds([]);
@@ -350,12 +297,12 @@ const CreditControl = () => {
           sweatalert.fire({
             icon: "error",
             title: "Failed",
-            text: res?.message || "Could not raise bulk invoices.",
+            text: res?.message || "Could not mark selected submissions as billed.",
             confirmButtonColor: "#26bdf0",
           });
         }
       } catch (err) {
-        console.error("Bulk generate bill error:", err);
+        console.error("Bulk mark as billed error:", err);
       }
     }
   };
@@ -428,14 +375,19 @@ const CreditControl = () => {
   };
 
   // Ready To Invoice Datatable Columns matching Approvals standard
-  const isAllReadySelected = readyToInvoiceList.length > 0 && selectedSubmissionIds.length === readyToInvoiceList.length;
+  const selectableReadyRows = readyToInvoiceList.filter(
+    (r) => (r.status || "").toLowerCase() !== "invoiced"
+  );
+  const isAllReadySelected =
+    selectableReadyRows.length > 0 &&
+    selectedSubmissionIds.length === selectableReadyRows.length;
   const isIndeterminate = selectedSubmissionIds.length > 0 && !isAllReadySelected;
 
   const handleSelectAllToggle = () => {
     if (isAllReadySelected) {
       setSelectedSubmissionIds([]);
     } else {
-      setSelectedSubmissionIds(readyToInvoiceList.map((r) => r.id));
+      setSelectedSubmissionIds(selectableReadyRows.map((r) => r.id));
     }
   };
 
@@ -465,18 +417,21 @@ const CreditControl = () => {
       minWidth: "55px",
       sortable: false,
       ignoreRowClick: true,
-      cell: (row) => (
-        <div className="d-flex align-items-center justify-content-center w-100">
-          <input
-            type="checkbox"
-            className="form-check-input mt-0 cursor-pointer"
-            style={{ width: "16px", height: "16px", cursor: "pointer" }}
-            checked={selectedSubmissionIds.includes(row.id)}
-            onChange={() => handleRowCheckboxToggle(row.id)}
-            onClick={(e) => e.stopPropagation()}
-          />
-        </div>
-      ),
+      cell: (row) => {
+        if ((row.status || "").toLowerCase() === "invoiced") return null;
+        return (
+          <div className="d-flex align-items-center justify-content-center w-100">
+            <input
+              type="checkbox"
+              className="form-check-input mt-0 cursor-pointer"
+              style={{ width: "16px", height: "16px", cursor: "pointer" }}
+              checked={selectedSubmissionIds.includes(row.id)}
+              onChange={() => handleRowCheckboxToggle(row.id)}
+              onClick={(e) => e.stopPropagation()}
+            />
+          </div>
+        );
+      },
     },
     {
       name: "Submitted By",
@@ -616,11 +571,9 @@ const CreditControl = () => {
       cell: (row) => {
         const pct = parseFloat(row.discount_pct) || 0;
         return pct > 0 ? (
-          <span className="badge bg-danger-subtle text-danger border border-danger-subtle fw-medium">
-            {pct}% off
-          </span>
+          <span className="text-dark">{pct}% off</span>
         ) : (
-          <span className="text-muted small">—</span>
+          <span className="text-muted">—</span>
         );
       },
     },
@@ -630,7 +583,7 @@ const CreditControl = () => {
       sortable: true,
       minWidth: "130px",
       cell: (row) => (
-        <span className="fw-bold text-info fs-6">
+        <span className="fw-semibold text-dark">
           £{parseFloat(row.net_amount || row.net || 0).toFixed(2)}
         </span>
       ),
@@ -672,11 +625,11 @@ const CreditControl = () => {
       name: "Status",
       selector: (row) => row.status,
       sortable: true,
-      minWidth: "260px",
-      cell: (row) => (
-        <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 fw-bold d-inline-flex align-items-center gap-1 text-nowrap" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
-          <Check size={14} /> Sent to Credit Control
-        </span>
+      minWidth: "180px",
+      cell: (row) => (row.status || "").toLowerCase() === "invoiced" ? (
+        <span className="text-dark fw-medium">Billed</span>
+      ) : (
+        <span className="text-dark fw-medium">Sent to Credit Control</span>
       ),
     },
     {
@@ -842,15 +795,15 @@ const CreditControl = () => {
             <i className="ti-eye text-primary" />
           </button>
 
-          {/* Raise Bill Button - only visible if 0 or 1 row is selected. If multiple (>1) selected, individual button hides and top bulk button is used */}
-          {selectedSubmissionIds.length <= 1 && (
+          {/* Raise Bill Button - only visible if not already billed and 0 or 1 row is selected */}
+          {(row.status || "").toLowerCase() !== "invoiced" && selectedSubmissionIds.length <= 1 && (
             <button
               type="button"
               className="btn btn-sm btn-info text-white py-1 px-3 fs-12 rounded-pill shadow-xs d-inline-flex align-items-center gap-1 fw-medium text-nowrap"
               style={{ whiteSpace: "nowrap" }}
               onClick={() => handleGenerateBill(row)}
             >
-              <FileText size={13} className="flex-shrink-0" /> Generate Bill
+              <FileText size={13} className="flex-shrink-0" /> Mark as Billed
             </button>
           )}
         </div>
@@ -1146,7 +1099,7 @@ const CreditControl = () => {
                       className="btn btn-outline-info fw-bold border-3 d-flex align-items-center gap-1 py-1 px-3 fs-13"
                       onClick={handleBulkGenerateBill}
                     >
-                      <FileText size={16} /> Generate Bill ({selectedSubmissionIds.length})
+                      <FileText size={16} /> Mark as Billed ({selectedSubmissionIds.length})
                     </button>
                   ) : null
                 }
@@ -1156,20 +1109,7 @@ const CreditControl = () => {
             </div>
           </div>
 
-          {/* Section 2: Invoice Register */}
-          <div className="card mb-4 border-0 shadow-sm">
-            <div className="card-body p-3">
-              <BillingDatatable
-                title="Invoice register"
-                totalCount={invoices.length}
-                columns={invoiceColumns}
-                data={invoices}
-                filter={true}
-                exportFileName={`Invoice_Register_${billingMonth}`}
-                noDataText="No invoices raised yet."
-              />
-            </div>
-          </div>
+          {/* Section 2: Invoice Register removed as requested */}
         </div>
       </div>
 
@@ -1203,7 +1143,9 @@ const CreditControl = () => {
                     Client
                   </span>
                   <div className="fw-bold text-dark fs-14 mt-1">
-                    {viewDetailsModal.client_name || "-"}
+                    {Array.isArray(viewDetailsModal.calc_json?.selected_clients) && viewDetailsModal.calc_json.selected_clients.length > 0
+                      ? viewDetailsModal.calc_json.selected_clients.map((c) => c.label).filter(Boolean).join(", ")
+                      : (viewDetailsModal.client_name || "-")}
                   </div>
                 </div>
                 <div className="col-md-6">
@@ -1211,7 +1153,9 @@ const CreditControl = () => {
                     Service
                   </span>
                   <div className="fw-semibold text-dark fs-13 mt-1">
-                    {viewDetailsModal.service_name || "-"}
+                    {Array.isArray(viewDetailsModal.calc_json?.selected_services) && viewDetailsModal.calc_json.selected_services.length > 0
+                      ? viewDetailsModal.calc_json.selected_services.map((s) => s.label).filter(Boolean).join(", ")
+                      : (viewDetailsModal.service_name || "-")}
                   </div>
                 </div>
                 <div className="col-md-6">
@@ -1219,9 +1163,21 @@ const CreditControl = () => {
                     Job Name
                   </span>
                   <div className="fw-semibold text-dark fs-13 mt-1">
-                    {viewDetailsModal.job_name || (viewDetailsModal.job_id ? `Job #${viewDetailsModal.job_id}` : "—")}
+                    {Array.isArray(viewDetailsModal.calc_json?.selected_jobs) && viewDetailsModal.calc_json.selected_jobs.length > 0
+                      ? viewDetailsModal.calc_json.selected_jobs.map((j) => j.label).filter(Boolean).join(", ")
+                      : (viewDetailsModal.job_name || (viewDetailsModal.job_id ? `Job #${viewDetailsModal.job_id}` : "—"))}
                   </div>
                 </div>
+                {Array.isArray(viewDetailsModal.calc_json?.selected_incomplete_jobs) && viewDetailsModal.calc_json.selected_incomplete_jobs.length > 0 && (
+                  <div className="col-md-6">
+                    <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
+                      Incomplete Jobs
+                    </span>
+                    <div className="fw-semibold text-dark fs-13 mt-1">
+                      {viewDetailsModal.calc_json.selected_incomplete_jobs.map((j) => j.label).filter(Boolean).join(", ")}
+                    </div>
+                  </div>
+                )}
                 <div className="col-md-6">
                   <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
                     Save Date

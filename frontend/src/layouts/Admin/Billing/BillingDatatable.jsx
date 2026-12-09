@@ -2,6 +2,7 @@ import React, { useState, useRef, useMemo } from "react";
 import DataTable from "react-data-table-component";
 import DataTableExtensions from "react-data-table-component-extensions";
 import "react-data-table-component-extensions/dist/index.css";
+import ReactPaginate from "react-paginate";
 import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import { Download, Plus } from "lucide-react";
@@ -489,6 +490,32 @@ const BillingDatatable = ({
               fixedHeaderScrollHeight="550px"
               noHeader
               pagination={pagination}
+              paginationComponent={({ rowsPerPage: rpp, rowCount, onChangePage, onChangeRowsPerPage, currentPage: cp }) => (
+                <div className="d-flex justify-content-between align-items-center w-100 pt-3 mt-2">
+                  <ReactPaginate
+                    previousLabel={"Previous"}
+                    nextLabel={"Next"}
+                    breakLabel={"..."}
+                    pageCount={Math.max(1, Math.ceil((rowCount || 0) / (rpp || 10)))}
+                    marginPagesDisplayed={2}
+                    pageRangeDisplayed={5}
+                    onPageChange={({ selected }) => onChangePage(selected + 1)}
+                    containerClassName={"pagination mt-0 mb-0"}
+                    activeClassName={"active"}
+                    forcePage={(cp || 1) - 1}
+                  />
+                  <select
+                    className="perpage-select"
+                    style={{ position: "static", margin: 0 }}
+                    value={rpp}
+                    onChange={(e) => onChangeRowsPerPage(Number(e.target.value), cp)}
+                  >
+                    {[5, 10, 20, 50, 100, 500].map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               onChangePage={(page) => setCurrentPage(page)}
               onChangeRowsPerPage={(currentRowsPerPage) => {
                 setRowsPerPage(currentRowsPerPage);
@@ -496,7 +523,7 @@ const BillingDatatable = ({
               }}
               highlightOnHover
               dense={dense}
-              paginationRowsPerPageOptions={[10, 25, 50, 100]}
+              paginationRowsPerPageOptions={[5, 10, 20, 50, 100, 500]}
               paginationComponentOptions={{
                 selectAllRowsItem: true,
                 selectAllRowsItemText: "All",

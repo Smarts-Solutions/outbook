@@ -873,6 +873,7 @@ const getJobsByCustomerOrClient = async (customerId, clientId = null, serviceId 
                     j.status_type,
                     ms.name AS status_name,
                     s.name AS service_name,
+                    cl.trading_name AS client_name,
                     jt.type AS job_type_name,
                     ${jobCodeExpr} AS job_code_id,
                     bs_chk.id AS existing_billing_id,
@@ -899,18 +900,36 @@ const getJobsByCustomerOrClient = async (customerId, clientId = null, serviceId 
                 params.push(customerId);
             }
             if (clientId) {
-                query += ` AND j.client_id = ?`;
-                params.push(clientId);
+                if (Array.isArray(clientId)) {
+                    if (clientId.length > 0) {
+                        const placeholders = clientId.map(() => '?').join(',');
+                        query += ` AND j.client_id IN (${placeholders})`;
+                        params.push(...clientId);
+                    }
+                } else {
+                    query += ` AND j.client_id = ?`;
+                    params.push(clientId);
+                }
             }
             if (serviceId) {
-                query += ` AND j.service_id = ?`;
-                params.push(serviceId);
+                if (Array.isArray(serviceId)) {
+                    if (serviceId.length > 0) {
+                        const placeholders = serviceId.map(() => '?').join(',');
+                        query += ` AND j.service_id IN (${placeholders})`;
+                        params.push(...serviceId);
+                    }
+                } else {
+                    query += ` AND j.service_id = ?`;
+                    params.push(serviceId);
+                }
             }
             if (statusType) {
                 if (Array.isArray(statusType)) {
                     const placeholders = statusType.map(() => '?').join(',');
                     query += ` AND j.status_type IN (${placeholders})`;
                     params.push(...statusType);
+                } else if (String(statusType).toLowerCase() === 'not_completed') {
+                    query += ` AND (j.status_type IS NULL OR j.status_type NOT IN ('6', '7', '17', '18', '19', '20'))`;
                 } else if (String(statusType).toLowerCase() !== 'all') {
                     query += ` AND j.status_type = ?`;
                     params.push(statusType);
@@ -952,6 +971,7 @@ const getJobsByCustomerOrClient = async (customerId, clientId = null, serviceId 
                         j.status_type,
                         ms.name AS status_name,
                         s.name AS service_name,
+                    cl.trading_name AS client_name,
                         jt.type AS job_type_name,
                         ${jobCodeExpr} AS job_code_id,
                         bs_chk.id AS existing_billing_id,
@@ -993,19 +1013,37 @@ const getJobsByCustomerOrClient = async (customerId, clientId = null, serviceId 
                     params.push(customerId);
                 }
                 if (clientId) {
-                    query += ` AND j.client_id = ?`;
-                    params.push(clientId);
+                    if (Array.isArray(clientId)) {
+                        if (clientId.length > 0) {
+                            const placeholders = clientId.map(() => '?').join(',');
+                            query += ` AND j.client_id IN (${placeholders})`;
+                            params.push(...clientId);
+                        }
+                    } else {
+                        query += ` AND j.client_id = ?`;
+                        params.push(clientId);
+                    }
                 }
                 if (serviceId) {
-                    query += ` AND j.service_id = ?`;
-                    params.push(serviceId);
+                    if (Array.isArray(serviceId)) {
+                        if (serviceId.length > 0) {
+                            const placeholders = serviceId.map(() => '?').join(',');
+                            query += ` AND j.service_id IN (${placeholders})`;
+                            params.push(...serviceId);
+                        }
+                    } else {
+                        query += ` AND j.service_id = ?`;
+                        params.push(serviceId);
+                    }
                 }
                 if (statusType) {
                     if (Array.isArray(statusType)) {
                         const placeholders = statusType.map(() => '?').join(',');
                         query += ` AND j.status_type IN (${placeholders})`;
                         params.push(...statusType);
-                    } else if (String(statusType).toLowerCase() !== 'all') {
+                    } else if (String(statusType).toLowerCase() === 'not_completed') {
+                    query += ` AND (j.status_type IS NULL OR j.status_type NOT IN ('6', '7', '17', '18', '19', '20'))`;
+                } else if (String(statusType).toLowerCase() !== 'all') {
                         query += ` AND j.status_type = ?`;
                         params.push(statusType);
                     }
@@ -1068,9 +1106,11 @@ const getJobTypesByService = async (serviceId = null) => {
 // If StaffUserId is provided and staff is not SUPERADMIN/all_jobs, filters jobs to those visible to this staff
 const getServicesByClient = async (clientId, StaffUserId = null) => {
     try {
-        if (!clientId) {
+        if (!clientId || (Array.isArray(clientId) && clientId.length === 0)) {
             return { status: true, data: [] };
         }
+        const clientIds = Array.isArray(clientId) ? clientId : [clientId];
+        const clientPlaceholders = clientIds.map(() => '?').join(',');
 
         let jobs = [];
 
@@ -1097,10 +1137,10 @@ const getServicesByClient = async (clientId, StaffUserId = null) => {
                     s.name AS service_name
                 FROM jobs j
                 JOIN services s ON j.service_id = s.id
-                WHERE j.client_id = ?
+                WHERE j.client_id IN (${clientPlaceholders})
                 ORDER BY j.id DESC
             `;
-            const [rows] = await pool.execute(query, [clientId]);
+            const [rows] = await pool.execute(query, clientIds);
             jobs = rows;
         } else {
             // Filter jobs strictly visible to this staff on /admin/client/profile
@@ -1122,7 +1162,7 @@ const getServicesByClient = async (clientId, StaffUserId = null) => {
                         AND temp_assigned_jobs_staff.staff_id IN (${lineManagerIds})
                     LEFT JOIN clients cl ON j.client_id = cl.id
                     LEFT JOIN customers cu ON j.customer_id = cu.id
-                    WHERE j.client_id = ?
+                    WHERE j.client_id IN (${clientPlaceholders})
                       AND (
                         temp_assigned_jobs_staff.staff_id IN (${lineManagerIds})
                         OR j.staff_created_id IN (${lineManagerIds})
@@ -1138,7 +1178,7 @@ const getServicesByClient = async (clientId, StaffUserId = null) => {
                     ORDER BY j.id DESC
                 `;
 
-                const [rows] = await connection.execute(query, [clientId]);
+                const [rows] = await connection.execute(query, clientIds);
                 jobs = rows;
             } finally {
                 connection.release();
@@ -2201,6 +2241,7 @@ const managerReturnSubmission = async (submissionId, managerUserId, returnNote, 
                     c.trading_name AS customer_name,
                     cl.trading_name AS client_name,
                     s.name AS service_name,
+                    cl.trading_name AS client_name,
                     IF(j.id IS NOT NULL, CONCAT(
                         SUBSTRING(IFNULL(c.trading_name, ''), 1, 3), '_',
                         SUBSTRING(IFNULL(cl.trading_name, ''), 1, 3), '_',
