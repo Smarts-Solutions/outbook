@@ -2041,8 +2041,8 @@ export const SubmitBilling = () => {
         grandTotal: netAmount,
         selected_clients: Array.isArray(selectedClient) ? selectedClient.map((c) => ({ value: c.value, label: c.label, client_id: c.client_id || c.value })) : [],
         selected_services: Array.isArray(selectedService) ? selectedService.map((s) => ({ value: s.value, label: s.label })) : [],
-        selected_jobs: Array.isArray(selectedJob) ? selectedJob.map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, raw_job: j.raw_job || null })) : [],
-        selected_incomplete_jobs: Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob.map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, raw_job: j.raw_job || null })) : [],
+        selected_jobs: Array.isArray(selectedJob) ? selectedJob.map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: j.budgeted_hours ?? j.raw_job?.total_hours ?? j.raw_job?.budgeted_hours ?? null, raw_job: j.raw_job || null })) : [],
+        selected_incomplete_jobs: Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob.map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: j.budgeted_hours ?? j.raw_job?.total_hours ?? j.raw_job?.budgeted_hours ?? null, raw_job: j.raw_job || null })) : [],
         billing_month: billingMonth || null,
       };
 
@@ -3207,28 +3207,66 @@ export const SubmitBilling = () => {
 
                     const tableData = allSelectedJobs.map((j, idx) => {
                       const r = j.raw_job || {};
-                      const hours = r.total_hours || r.budgeted_hours || "-";
-                      const periodText = r.period_type
-                        ? `${r.period_type}${r.period_date ? ` (${r.period_date})` : ""}`
-                        : r.period_date || "-";
+                      const hours = j.budgeted_hours ?? r.total_hours ?? r.budgeted_hours ?? "-";
                       const statusLabel = r.status_name || (j._isIncomplete ? "Incomplete" : "Completed");
                       return {
                         id: `${j.value}-${j._isIncomplete ? "inc" : "cmp"}-${idx}`,
+                        job_value: j.value,
+                        _isIncomplete: j._isIncomplete,
                         client_name: r.client_name || "-",
                         service_name: r.service_name || "-",
                         job_id_label: r.job_code_id || j.label || "-",
                         hours,
-                        period_text: periodText,
+                        billing_period: periodType || "-",
+                        period_date: periodLabel || periodDate || "-",
                         status_label: statusLabel,
                       };
                     });
+
+                    const handleBudgetedHoursChange = (jobValue, isIncomplete, newHours) => {
+                      if (isIncomplete) {
+                        setSelectedIncompleteJob((prev) =>
+                          (Array.isArray(prev) ? prev : []).map((item) =>
+                            item.value === jobValue ? { ...item, budgeted_hours: newHours } : item
+                          )
+                        );
+                      } else {
+                        setSelectedJob((prev) =>
+                          (Array.isArray(prev) ? prev : []).map((item) =>
+                            item.value === jobValue ? { ...item, budgeted_hours: newHours } : item
+                          )
+                        );
+                      }
+                    };
 
                     const summaryColumns = [
                       { name: "Client Name", selector: (row) => row.client_name, sortable: true, minWidth: "180px" },
                       { name: "Service", selector: (row) => row.service_name, sortable: true, minWidth: "150px" },
                       { name: "Job ID", selector: (row) => row.job_id_label, sortable: true, minWidth: "170px" },
-                      { name: "Hours", selector: (row) => row.hours, sortable: true, minWidth: "90px" },
-                      { name: "Job Period", selector: (row) => row.period_text, sortable: true, minWidth: "180px" },
+                      {
+                        name: "Budgeted Hours",
+                        selector: (row) => row.hours,
+                        sortable: true,
+                        minWidth: editSubmissionId ? "140px" : "120px",
+                        cell: (row) =>
+                          editSubmissionId ? (
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              className="form-control form-control-sm"
+                              style={{ width: "95px" }}
+                              value={row.hours === "-" ? "" : row.hours}
+                              onChange={(e) =>
+                                handleBudgetedHoursChange(row.job_value, row._isIncomplete, e.target.value)
+                              }
+                            />
+                          ) : (
+                            <span>{row.hours}</span>
+                          ),
+                      },
+                      { name: "Billing Period", selector: (row) => row.billing_period, sortable: true, minWidth: "140px" },
+                      { name: "Period Date", selector: (row) => row.period_date, sortable: true, minWidth: "150px" },
                       { name: "Status", selector: (row) => row.status_label, sortable: true, minWidth: "160px" },
                     ];
 

@@ -1915,6 +1915,7 @@ const getSubmissionsForApprovals = async (staffUserId, status = null) => {
                 bs.currency,
                 bs.nomisma_description,
                 bs.remark,
+                bs.credit_control_remark,
                 bs.status,
                 bs.submitted_by,
                 bs.submitted_at,
@@ -2526,7 +2527,7 @@ const managerEditSubmission = async (submissionId, managerUserId, editData, ip =
 
 
 // 14. Mark Submission as Billed (Generate Invoice in billing_submissions)
-const markSubmissionBilled = async (submissionId, staffUserId, billNumber, billDate, dueDate = null, ip = '') => {
+const markSubmissionBilled = async (submissionId, staffUserId, billNumber, billDate, dueDate = null, ip = '', creditControlRemark = null) => {
     try {
         if (!billNumber || !billNumber.trim()) {
             return { status: false, message: 'Bill number is required.' };
@@ -2540,17 +2541,20 @@ const markSubmissionBilled = async (submissionId, staffUserId, billNumber, billD
         // Fetch details for logging
         const subLogDetails = await getSubmissionDetailsForLog(pool, submissionId);
 
+        const trimmedRemark = creditControlRemark && String(creditControlRemark).trim() ? String(creditControlRemark).trim() : null;
+
         const [result] = await pool.execute(
             `UPDATE billing_submissions 
              SET status = 'Invoiced',
                  nomisma_bill_number = ?,
                  nomisma_bill_date = ?,
                  due_date = ?,
+                 credit_control_remark = COALESCE(?, credit_control_remark),
                  cc_approved_by = ?,
                  cc_approved_at = NOW(),
                  updated_at = NOW()
              WHERE id = ? AND status IN ('Pending Credit Control Approval', 'Approved')`,
-            [billNumber.trim(), billDate, calculatedDueDate, staffUserId, submissionId]
+            [billNumber.trim(), billDate, calculatedDueDate, trimmedRemark, staffUserId, submissionId]
         );
 
         if (result.affectedRows === 0) {
@@ -2584,7 +2588,7 @@ const markSubmissionBilled = async (submissionId, staffUserId, billNumber, billD
 };
 
 // 14.b Bulk Mark Submissions as Billed
-const markSubmissionsBulkBilled = async (submissionIds, staffUserId, billNumber, billDate, dueDate = null, ip = '') => {
+const markSubmissionsBulkBilled = async (submissionIds, staffUserId, billNumber, billDate, dueDate = null, ip = '', creditControlRemark = null) => {
     try {
         if (!Array.isArray(submissionIds) || submissionIds.length === 0) {
             return { status: false, message: 'Please select at least one submission to bill.' };
@@ -2599,17 +2603,20 @@ const markSubmissionsBulkBilled = async (submissionIds, staffUserId, billNumber,
         let query = ``;
         let params = [];
 
+        const trimmedRemark = creditControlRemark && String(creditControlRemark).trim() ? String(creditControlRemark).trim() : null;
+
         if (billNumber && billNumber.trim()) {
             query = `UPDATE billing_submissions 
                      SET status = 'Invoiced',
                          nomisma_bill_number = ?,
                          nomisma_bill_date = ?,
                          due_date = ?,
+                         credit_control_remark = COALESCE(?, credit_control_remark),
                          cc_approved_by = ?,
                          cc_approved_at = NOW(),
                          updated_at = NOW()
                      WHERE id IN (${placeholders}) AND status IN ('Pending Credit Control Approval', 'Approved')`;
-            params = [billNumber.trim(), billDate, calculatedDueDate, staffUserId, ...submissionIds];
+            params = [billNumber.trim(), billDate, calculatedDueDate, trimmedRemark, staffUserId, ...submissionIds];
         } else {
             // Auto-generate INV-<id> for each if common billNumber is blank
             query = `UPDATE billing_submissions 
@@ -2617,11 +2624,12 @@ const markSubmissionsBulkBilled = async (submissionIds, staffUserId, billNumber,
                          nomisma_bill_number = CONCAT('INV-', id),
                          nomisma_bill_date = ?,
                          due_date = ?,
+                         credit_control_remark = COALESCE(?, credit_control_remark),
                          cc_approved_by = ?,
                          cc_approved_at = NOW(),
                          updated_at = NOW()
                      WHERE id IN (${placeholders}) AND status IN ('Pending Credit Control Approval', 'Approved')`;
-            params = [billDate, calculatedDueDate, staffUserId, ...submissionIds];
+            params = [billDate, calculatedDueDate, trimmedRemark, staffUserId, ...submissionIds];
         }
 
         const [result] = await pool.execute(query, params);
@@ -2655,6 +2663,37 @@ const markSubmissionsBulkBilled = async (submissionIds, staffUserId, billNumber,
         };
     } catch (error) {
         console.error('Error in bulk marking submissions as billed:', error);
+        return { status: false, message: error.message };
+    }
+};
+
+// 14.c Update Credit Control Remark (only before billed)
+const updateCreditControlRemark = async (submissionId, remark, staffUserId = null, ip = '') => {
+    try {
+        if (!submissionId) {
+            return { status: false, message: 'Submission ID is required.' };
+        }
+        const trimmedRemark = remark !== undefined && remark !== null ? String(remark).trim() : '';
+
+        const [result] = await pool.execute(
+            `UPDATE billing_submissions
+             SET credit_control_remark = ?,
+                 updated_at = NOW()
+             WHERE id = ? AND status IN ('Pending Credit Control Approval', 'Approved')`,
+            [trimmedRemark || null, submissionId]
+        );
+
+        if (result.affectedRows === 0) {
+            return { status: false, message: 'Submission not found or already billed.' };
+        }
+
+        return {
+            status: true,
+            message: 'Remark saved successfully.',
+            data: { submission_id: submissionId, credit_control_remark: trimmedRemark || null }
+        };
+    } catch (error) {
+        console.error('Error updating credit control remark:', error);
         return { status: false, message: error.message };
     }
 };
@@ -2858,6 +2897,7 @@ module.exports = {
     managerEditSubmission,
     markSubmissionBilled,
     markSubmissionsBulkBilled,
+    updateCreditControlRemark,
     recordInvoicePayment,
     checkApproverAccess,
     getBillingDashboardMetrics

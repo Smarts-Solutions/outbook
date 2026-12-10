@@ -2,10 +2,10 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import BillingHeader from "./BillingHeader";
 import BillingDatatable from "./BillingDatatable";
-import { getSubmissionsForApprovalsApi, markSubmissionBilledApi, recordInvoicePaymentApi } from "../../../Services/Billing/BillingService";
+import { getSubmissionsForApprovalsApi, markSubmissionBilledApi, updateCreditControlRemarkApi, recordInvoicePaymentApi } from "../../../Services/Billing/BillingService";
 import { convertDate1 } from "../../../Utils/Comman_function";
 import CommanModal from "../../../Components/ExtraComponents/Modals/CommanModal";
-import { Check, Eye, FileText, CheckCircle, Undo2, ShieldAlert } from "lucide-react";
+import { Check, Eye, FileText, CheckCircle, Undo2, ShieldAlert, MessageSquare } from "lucide-react";
 import sweatalert from "sweetalert2";
 import { formatPeriodDisplay } from "./BillingApprovals";
 
@@ -199,6 +199,64 @@ const CreditControl = () => {
     return parts.length > 0 ? parts.join(" | ") : "—";
   };
 
+  // Add / Edit Remark for a single row (read-only if already billed)
+  const handleEditRemark = async (row) => {
+    const isBilled = (row.status || "").toLowerCase() === "invoiced";
+    if (isBilled) {
+      await sweatalert.fire({
+        title: "Credit Control Remark",
+        text: row.credit_control_remark || "No remark added.",
+        icon: "info",
+        confirmButtonText: "Close",
+        confirmButtonColor: "#26bdf0",
+      });
+      return;
+    }
+
+    const { isConfirmed, value: remarkText } = await sweatalert.fire({
+      title: "Credit Control Remark",
+      text: `Add or update remark for ${row.client_name || "this submission"}`,
+      input: "textarea",
+      inputValue: row.credit_control_remark || "",
+      inputPlaceholder: "Enter remark...",
+      showCancelButton: true,
+      confirmButtonText: "Save Remark",
+      cancelButtonText: "Cancel",
+      confirmButtonColor: "#26bdf0",
+    });
+
+    if (isConfirmed) {
+      try {
+        const res = await updateCreditControlRemarkApi(
+          {
+            StaffUserId: staffDetails?.id || null,
+            submission_id: row.id,
+            credit_control_remark: remarkText || "",
+          },
+          getAuthToken()
+        );
+        if (res && res.status) {
+          sweatalert.fire({
+            icon: "success",
+            title: "Saved!",
+            text: "Remark updated successfully.",
+            confirmButtonColor: "#26bdf0",
+          });
+          fetchCreditControlSubmissions();
+        } else {
+          sweatalert.fire({
+            icon: "error",
+            title: "Failed",
+            text: res?.message || "Could not save remark.",
+            confirmButtonColor: "#26bdf0",
+          });
+        }
+      } catch (err) {
+        console.error("Update remark error:", err);
+      }
+    }
+  };
+
   // Mark as Billed (simple Yes/No confirmation)
   const handleGenerateBill = async (row) => {
     const today = new Date().toISOString().split("T")[0];
@@ -264,12 +322,15 @@ const CreditControl = () => {
     const today = new Date().toISOString().split("T")[0];
     const defaultBillNum = `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
-    const { isConfirmed } = await sweatalert.fire({
+    const { isConfirmed, value: bulkRemark } = await sweatalert.fire({
       title: `Mark ${selectedRows.length} Item(s) as Billed?`,
       text: `Are you sure you want to mark ${selectedRows.length} selected submission(s) (£${totalAmount.toFixed(2)}) as billed?`,
       icon: "question",
+      input: "textarea",
+      inputLabel: "Remark (Optional)",
+      inputPlaceholder: "Enter a remark to apply to all selected items...",
       showCancelButton: true,
-      confirmButtonText: "Yes",
+      confirmButtonText: "Yes, Mark as Billed",
       cancelButtonText: "No",
       confirmButtonColor: "#26bdf0",
     });
@@ -281,6 +342,7 @@ const CreditControl = () => {
           submission_ids: selectedSubmissionIds,
           billNumber: defaultBillNum,
           billDate: today,
+          credit_control_remark: bulkRemark && bulkRemark.trim() ? bulkRemark.trim() : null,
         };
 
         const res = await markSubmissionBilledApi(payload, getAuthToken());
@@ -668,7 +730,7 @@ const CreditControl = () => {
     },
     {
       name: "Status",
-      selector: (row) => row.status,
+      selector: (row) => (row.status || "").toLowerCase() === "invoiced" ? "Billed" : "Sent to Credit Control",
       sortable: true,
       minWidth: "180px",
       cell: (row) => (row.status || "").toLowerCase() === "invoiced" ? (
@@ -822,14 +884,30 @@ const CreditControl = () => {
       ),
     },
     {
+      name: "Credit Control Remark",
+      selector: (row) => row.credit_control_remark || "",
+      sortable: true,
+      omit: true,
+      minWidth: "180px",
+      cell: (row) => (
+        <div
+          title={row.credit_control_remark || "-"}
+          className="text-muted text-truncate"
+          style={{ maxWidth: "180px" }}
+        >
+          {row.credit_control_remark || "—"}
+        </div>
+      ),
+    },
+    {
       name: "Actions",
-      minWidth: "190px",
-      width: "190px",
+      minWidth: "245px",
+      width: "245px",
       ignoreRowClick: true,
       allowOverflow: true,
       button: true,
       cell: (row) => (
-        <div className="d-flex align-items-center justify-content-start gap-2 text-nowrap">
+        <div className="d-flex align-items-center justify-content-start gap-2 text-nowrap w-100">
           {/* View Snapshot / Details Modal */}
           <button
             type="button"
@@ -839,6 +917,22 @@ const CreditControl = () => {
           >
             <i className="ti-eye text-primary" />
           </button>
+
+          {/* Remark Button - visible when 0 or 1 row is selected; read-only if already billed */}
+          {selectedSubmissionIds.length <= 1 && (
+            <button
+              type="button"
+              className={`view-icon rounded-pills flex-shrink-0 ${row.credit_control_remark ? "border-warning bg-warning bg-opacity-10" : "border-secondary"}`}
+              title={
+                (row.status || "").toLowerCase() === "invoiced"
+                  ? (row.credit_control_remark ? `Remark (Read-only): ${row.credit_control_remark}` : "No Remark (Read-only)")
+                  : (row.credit_control_remark ? `Remark: ${row.credit_control_remark}` : "Add Remark")
+              }
+              onClick={() => handleEditRemark(row)}
+            >
+              <MessageSquare size={14} className={row.credit_control_remark ? "text-warning" : "text-secondary"} />
+            </button>
+          )}
 
           {/* Raise Bill Button - only visible if not already billed and 0 or 1 row is selected */}
           {(row.status || "").toLowerCase() !== "invoiced" && selectedSubmissionIds.length <= 1 && (
@@ -908,7 +1002,7 @@ const CreditControl = () => {
     },
     {
       name: "Status",
-      selector: (row) => row.status,
+      selector: (row) => (row.status || "").toLowerCase() === "invoiced" ? "Billed" : "Sent to Credit Control",
       sortable: true,
       minWidth: "120px",
       width: "130px",
@@ -1275,6 +1369,64 @@ const CreditControl = () => {
                 </div>
               </div>
             </div>
+
+            {/* Selected Jobs Aligned Table */}
+            {(() => {
+              const completedJobs = Array.isArray(viewDetailsModal.calc_json?.selected_jobs)
+                ? viewDetailsModal.calc_json.selected_jobs.map((j) => ({ ...j, _isIncomplete: false }))
+                : [];
+              const incompleteJobs = Array.isArray(viewDetailsModal.calc_json?.selected_incomplete_jobs)
+                ? viewDetailsModal.calc_json.selected_incomplete_jobs.map((j) => ({ ...j, _isIncomplete: true }))
+                : [];
+              const allJobs = [...completedJobs, ...incompleteJobs];
+              if (allJobs.length === 0) return null;
+
+              const billingPeriod = viewDetailsModal.period_type || viewDetailsModal.periodType || "—";
+              const periodDate = formatPeriodDisplay(viewDetailsModal.period_label || viewDetailsModal.periodLabel || viewDetailsModal.period_date) || "—";
+
+              return (
+                <div className="mb-3">
+                  <h6 className="fw-bold text-dark mb-2 fs-14">Jobs Breakdown</h6>
+                  <div className="table-responsive rounded border">
+                    <table className="table table-sm align-middle mb-0" style={{ fontSize: "12.5px" }}>
+                      <thead style={{ backgroundColor: "#f1f5f9" }}>
+                        <tr>
+                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Client Name</th>
+                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Service Name</th>
+                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Job ID</th>
+                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Budgeted Hours</th>
+                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Billing Period</th>
+                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Period Date</th>
+                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {allJobs.map((j, idx) => {
+                          const r = j.raw_job || {};
+                          const hrs = j.budgeted_hours ?? r.total_hours ?? r.budgeted_hours ?? "—";
+                          const statusTxt = r.status_name || (j._isIncomplete ? "Incomplete" : "Completed");
+                          return (
+                            <tr key={`${j.value || idx}-${j._isIncomplete ? "inc" : "cmp"}`}>
+                              <td className="px-2 py-2">{r.client_name || viewDetailsModal.client_name || "—"}</td>
+                              <td className="px-2 py-2">{r.service_name || viewDetailsModal.service_name || "—"}</td>
+                              <td className="px-2 py-2 fw-medium">{r.job_code_id || j.label || "—"}</td>
+                              <td className="px-2 py-2 fw-semibold">{hrs}</td>
+                              <td className="px-2 py-2">{billingPeriod}</td>
+                              <td className="px-2 py-2">{periodDate}</td>
+                              <td className="px-2 py-2">
+                                <span className={`badge ${j._isIncomplete ? "bg-warning text-dark" : "bg-success text-white"}`} style={{ fontSize: "11px" }}>
+                                  {statusTxt}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Breakdown per model if structured */}
             {viewDetailsModal.calc_json && typeof viewDetailsModal.calc_json === "object" ? (

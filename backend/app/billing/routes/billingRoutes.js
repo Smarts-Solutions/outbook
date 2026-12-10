@@ -49,6 +49,7 @@ router.post('/managerEdit', verifyToken, billingController.managerEditSubmission
 
 // Credit Control & Invoicing APIs
 router.post('/markSubmissionBilled', verifyToken, billingController.markSubmissionBilled);
+router.post('/updateCreditControlRemark', verifyToken, billingController.updateCreditControlRemark);
 router.post('/recordInvoicePayment', verifyToken, billingController.recordInvoicePayment);
 
 

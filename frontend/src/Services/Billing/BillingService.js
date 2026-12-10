@@ -196,6 +196,18 @@ export async function markSubmissionBilledApi(data, token) {
   }
 }
 
+// 14.b Credit Control - Update Remark (before billed)
+export async function updateCreditControlRemarkApi(data, token) {
+  try {
+    const res = await axios.post(`${Config.base_url}billing/updateCreditControlRemark`, data, {
+      headers: header(token),
+    });
+    return res?.data;
+  } catch (err) {
+    return err?.response?.data || { status: false, message: err.message };
+  }
+}
+
 // 15. Credit Control - Record or Clear Payment for Invoiced Submission
 export async function recordInvoicePaymentApi(data, token) {
   try {

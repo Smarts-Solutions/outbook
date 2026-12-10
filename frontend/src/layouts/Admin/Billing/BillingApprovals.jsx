@@ -1190,6 +1190,64 @@ const BillingApprovals = () => {
               </div>
             </div>
 
+            {/* Selected Jobs Aligned Table */}
+            {(() => {
+              const completedJobs = Array.isArray(viewDetailsModal.calc_json?.selected_jobs)
+                ? viewDetailsModal.calc_json.selected_jobs.map((j) => ({ ...j, _isIncomplete: false }))
+                : [];
+              const incompleteJobs = Array.isArray(viewDetailsModal.calc_json?.selected_incomplete_jobs)
+                ? viewDetailsModal.calc_json.selected_incomplete_jobs.map((j) => ({ ...j, _isIncomplete: true }))
+                : [];
+              const allJobs = [...completedJobs, ...incompleteJobs];
+              if (allJobs.length === 0) return null;
+
+              const billingPeriod = viewDetailsModal.period_type || viewDetailsModal.periodType || "—";
+              const periodDate = formatPeriodDisplay(viewDetailsModal.period_label || viewDetailsModal.periodLabel || viewDetailsModal.period_date) || "—";
+
+              return (
+                <div className="mb-3">
+                  <h6 className="fw-bold text-dark mb-2 fs-14">Jobs Breakdown</h6>
+                  <div className="table-responsive rounded border">
+                    <table className="table table-sm align-middle mb-0" style={{ fontSize: "12.5px" }}>
+                      <thead style={{ backgroundColor: "#f1f5f9" }}>
+                        <tr>
+                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Client Name</th>
+                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Service Name</th>
+                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Job ID</th>
+                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Budgeted Hours</th>
+                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Billing Period</th>
+                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Period Date</th>
+                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {allJobs.map((j, idx) => {
+                          const r = j.raw_job || {};
+                          const hrs = j.budgeted_hours ?? r.total_hours ?? r.budgeted_hours ?? "—";
+                          const statusTxt = r.status_name || (j._isIncomplete ? "Incomplete" : "Completed");
+                          return (
+                            <tr key={`${j.value || idx}-${j._isIncomplete ? "inc" : "cmp"}`}>
+                              <td className="px-2 py-2">{r.client_name || viewDetailsModal.client_name || "—"}</td>
+                              <td className="px-2 py-2">{r.service_name || viewDetailsModal.service_name || "—"}</td>
+                              <td className="px-2 py-2 fw-medium">{r.job_code_id || j.label || "—"}</td>
+                              <td className="px-2 py-2 fw-semibold">{hrs}</td>
+                              <td className="px-2 py-2">{billingPeriod}</td>
+                              <td className="px-2 py-2">{periodDate}</td>
+                              <td className="px-2 py-2">
+                                <span className={`badge ${j._isIncomplete ? "bg-warning text-dark" : "bg-success text-white"}`} style={{ fontSize: "11px" }}>
+                                  {statusTxt}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Breakdown per model if structured */}
             {viewDetailsModal.calc_json && typeof viewDetailsModal.calc_json === "object" ? (
               <div className="mb-3">

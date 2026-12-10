@@ -117,6 +117,7 @@ const getClientsByCustomer = async (req, res) => {
     }
 };
 
+
 // 5. Get Jobs Controller
 const getJobs = async (req, res) => {
     try {
@@ -147,6 +148,7 @@ const getJobs = async (req, res) => {
     }
 };
 
+
 // 6. Get Services Controller
 const getServices = async (req, res) => {
     try {
@@ -163,6 +165,7 @@ const getServices = async (req, res) => {
         return res.status(500).json({ status: false, message: error.message });
     }
 };
+
 
 // 7. Get Job Types Controller
 const getJobTypes = async (req, res) => {
@@ -182,6 +185,7 @@ const getJobTypes = async (req, res) => {
     }
 };
 
+
 // 8. Get Services By Client Controller
 const getServicesByClient = async (req, res) => {
     try {
@@ -200,6 +204,7 @@ const getServicesByClient = async (req, res) => {
         return res.status(500).json({ status: false, message: error.message });
     }
 };
+
 
 
 // 8.1 Get Timesheet Contributors Controller
@@ -225,6 +230,7 @@ const getTimesheetContributors = async (req, res) => {
         return res.status(500).json({ status: false, message: error.message });
     }
 };
+
 
 // 9. Submit Billing Controller
 const submitBilling = async (req, res) => {
@@ -291,6 +297,7 @@ const getSubmissionsForApprovals = async (req, res) => {
     }
 };
 
+
 // 11. Manager Approve Controller
 const managerApproveSubmission = async (req, res) => {
     try {
@@ -315,6 +322,7 @@ const managerApproveSubmission = async (req, res) => {
         return res.status(500).json({ status: false, message: error.message });
     }
 };
+
 
 // 12. Manager Return Controller
 const managerReturnSubmission = async (req, res) => {
@@ -345,6 +353,7 @@ const managerReturnSubmission = async (req, res) => {
     }
 };
 
+
 // 12.1 Manager Reject Controller
 const managerRejectSubmission = async (req, res) => {
     try {
@@ -369,6 +378,7 @@ const managerRejectSubmission = async (req, res) => {
         return res.status(500).json({ status: false, message: error.message });
     }
 };
+
 
 // 13. Manager Edit Submission Controller
 const managerEditSubmission = async (req, res) => {
@@ -397,6 +407,8 @@ const managerEditSubmission = async (req, res) => {
     }
 };
 
+
+
 // 14. Mark Submission as Billed Controller (Supports Single & Bulk)
 const markSubmissionBilled = async (req, res) => {
     try {
@@ -406,11 +418,12 @@ const markSubmissionBilled = async (req, res) => {
         const billNumber = req.body?.bill_number || req.body?.billNumber || '';
         const billDate = req.body?.bill_date || req.body?.billDate || '';
         const dueDate = req.body?.due_date || req.body?.dueDate || null;
+        const creditControlRemark = req.body?.credit_control_remark ?? req.body?.remark ?? null;
         const ip = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || req.ip || '';
 
         // If bulk submissionIds provided
         if (Array.isArray(submissionIds) && submissionIds.length > 0) {
-            const result = await billingModel.markSubmissionsBulkBilled(submissionIds, staffUserId, billNumber, billDate, dueDate, ip);
+            const result = await billingModel.markSubmissionsBulkBilled(submissionIds, staffUserId, billNumber, billDate, dueDate, ip, creditControlRemark);
             if (!result.status) {
                 return res.status(400).json({ status: false, message: result.message });
             }
@@ -425,7 +438,7 @@ const markSubmissionBilled = async (req, res) => {
             return res.status(400).json({ status: false, message: "submission_id or submission_ids is required" });
         }
 
-        const result = await billingModel.markSubmissionBilled(submissionId, staffUserId, billNumber, billDate, dueDate, ip);
+        const result = await billingModel.markSubmissionBilled(submissionId, staffUserId, billNumber, billDate, dueDate, ip, creditControlRemark);
         if (!result.status) {
             return res.status(400).json({ status: false, message: result.message });
         }
@@ -439,6 +452,8 @@ const markSubmissionBilled = async (req, res) => {
         return res.status(500).json({ status: false, message: error.message });
     }
 };
+
+
 
 // 15. Record Invoice Payment Controller
 const recordInvoicePayment = async (req, res) => {
@@ -466,6 +481,8 @@ const recordInvoicePayment = async (req, res) => {
         return res.status(500).json({ status: false, message: error.message });
     }
 };
+
+
 
 
 // 16. Check Approver Access Controller (Line Manager or Admin)
@@ -517,6 +534,33 @@ const getBillingDashboardMetrics = async (req, res) => {
     }
 };
 
+// 14.c Update Credit Control Remark
+const updateCreditControlRemark = async (req, res) => {
+    try {
+        const staffUserId = req.body?.StaffUserId || req.userId || req.user?.id || null;
+        const submissionId = req.body?.submission_id || req.params?.id || null;
+        const remark = req.body?.credit_control_remark ?? req.body?.remark ?? '';
+        const ip = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || req.ip || '';
+
+        if (!submissionId) {
+            return res.status(400).json({ status: false, message: "submission_id is required" });
+        }
+
+        const result = await billingModel.updateCreditControlRemark(submissionId, remark, staffUserId, ip);
+        if (!result.status) {
+            return res.status(400).json({ status: false, message: result.message });
+        }
+
+        return res.status(200).json({
+            status: true,
+            message: result.message,
+            data: result.data
+        });
+    } catch (error) {
+        return res.status(500).json({ status: false, message: error.message });
+    }
+};
+
 module.exports = {
     getActiveCustomers,
     getActiveClients,
@@ -534,6 +578,7 @@ module.exports = {
     managerRejectSubmission,
     managerEditSubmission,
     markSubmissionBilled,
+    updateCreditControlRemark,
     recordInvoicePayment,
     checkApproverAccess,
     getBillingDashboardMetrics

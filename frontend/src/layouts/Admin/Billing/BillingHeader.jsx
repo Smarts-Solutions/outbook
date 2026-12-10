@@ -126,8 +126,15 @@ export const BillingHeader = ({ activeTab }) => {
         };
         const res = await getSubmissionsForApprovalsApi(payload, token);
         if (res && res.status && Array.isArray(res.data) && isMounted) {
-          // Approvals tab shows all submissions in the approvals queue
-          const approvalsTotal = res.data.length;
+          // Approvals tab shows only unapproved / pending approval and returned submissions
+          const approvalsTotal = res.data.filter((s) => {
+            const st = (s.status || "").toLowerCase();
+            return (
+              st !== "pending credit control approval" &&
+              st !== "approved" &&
+              st !== "invoiced"
+            );
+          }).length;
 
           // Credit control tab shows pending credit control / approved waiting for billing
           const creditPending = res.data.filter((s) => {
