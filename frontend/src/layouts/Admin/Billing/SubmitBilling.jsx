@@ -363,7 +363,47 @@ export const SubmitBilling = () => {
 
     // 5. Period
     if (editData.period_type) setPeriodType(editData.period_type);
-    if (editData.period_date) setPeriodDate(editData.period_date);
+    if (editData.period_date) {
+      const pd = String(editData.period_date).trim();
+      setPeriodDate(pd);
+      setRawDateValue(pd);
+      const pt = String(editData.period_type || "").toLowerCase().trim();
+      if (pt === "daily" || pt === "day") {
+        setSubDailyDate(pd);
+      } else if (pt === "weekly" || pt === "week") {
+        const parts = pd.split(",").map((s) => s.trim());
+        if (parts[0]) setSubWeek(parts[0]);
+        if (parts[1]) setSubMonth(parts[1]);
+        if (parts[2]) setSubYear(parts[2]);
+      } else if (pt === "monthly" || pt === "month") {
+        const parts = pd.split(" ").map((s) => s.trim());
+        if (parts[0]) setSubMonth(parts[0]);
+        if (parts[1]) setSubYear(parts[1]);
+      } else if (pt === "fortnightly" || pt === "fortnight") {
+        const parts = pd.split(",").map((s) => s.trim());
+        if (parts[0]) setSubFortnight(parts[0]);
+        if (parts[1]) setSubMonth(parts[1]);
+        if (parts[2]) setSubYear(parts[2]);
+      } else if (pt === "quarterly" || pt === "quarter") {
+        const parts = pd.split(" ").map((s) => s.trim());
+        if (parts[0]) setSubQuarter(parts[0]);
+        if (parts[1]) setSubYear(parts[1]);
+      } else if (pt === "yearly" || pt === "year") {
+        setSubYear(pd);
+      } else if (pt === "tax year") {
+        setSubTaxYear(pd);
+      } else if (pt === "year end" || pt === "year ending") {
+        setSubYearEndDate(pd);
+      } else if (pt === "other") {
+        if (pd.includes(" to ")) {
+          const [fromD, toD] = pd.split(" to ").map((s) => s.trim());
+          if (fromD) setSubOtherFromDate(fromD);
+          if (toD) setSubOtherToDate(toD);
+        } else {
+          setSubOtherFromDate(pd);
+        }
+      }
+    }
 
     // 6. Discount & Breakdown from calc_json
     if (editData.discount_pct) setDiscountPct(String(editData.discount_pct));
@@ -3218,7 +3258,7 @@ export const SubmitBilling = () => {
                         job_id_label: r.job_code_id || j.label || "-",
                         hours,
                         billing_period: periodType || "-",
-                        period_date: periodLabel || periodDate || "-",
+                        period_date: periodDate || "-",
                         status_label: statusLabel,
                       };
                     });
@@ -3240,9 +3280,9 @@ export const SubmitBilling = () => {
                     };
 
                     const summaryColumns = [
-                      { name: "Client Name", selector: (row) => row.client_name, sortable: true, minWidth: "180px" },
-                      { name: "Service", selector: (row) => row.service_name, sortable: true, minWidth: "150px" },
-                      { name: "Job ID", selector: (row) => row.job_id_label, sortable: true, minWidth: "170px" },
+                      { name: "Client Name", selector: (row) => row.client_name, sortable: true, minWidth: "200px", wrap: true },
+                      { name: "Service", selector: (row) => row.service_name, sortable: true, minWidth: "150px", wrap: true },
+                      { name: "Job ID", selector: (row) => row.job_id_label, sortable: true, minWidth: "210px", wrap: true },
                       {
                         name: "Budgeted Hours",
                         selector: (row) => row.hours,
@@ -3251,9 +3291,7 @@ export const SubmitBilling = () => {
                         cell: (row) =>
                           editSubmissionId ? (
                             <input
-                              type="number"
-                              step="0.01"
-                              min="0"
+                              type="text"
                               className="form-control form-control-sm"
                               style={{ width: "95px" }}
                               value={row.hours === "-" ? "" : row.hours}
@@ -3265,9 +3303,9 @@ export const SubmitBilling = () => {
                             <span>{row.hours}</span>
                           ),
                       },
-                      { name: "Billing Period", selector: (row) => row.billing_period, sortable: true, minWidth: "140px" },
-                      { name: "Period Date", selector: (row) => row.period_date, sortable: true, minWidth: "150px" },
-                      { name: "Status", selector: (row) => row.status_label, sortable: true, minWidth: "160px" },
+                      { name: "Billing Period", selector: (row) => row.billing_period, sortable: true, minWidth: "130px", wrap: true },
+                      { name: "Period Date", selector: (row) => row.period_date, sortable: true, minWidth: "140px", wrap: true },
+                      { name: "Status", selector: (row) => row.status_label, sortable: true, minWidth: "170px", wrap: true },
                     ];
 
                     return (

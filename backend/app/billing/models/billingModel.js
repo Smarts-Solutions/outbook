@@ -831,6 +831,59 @@ const getDefaultPeriodTypeByService = (serviceId) => {
 
 
 // 5. Get Jobs for a Customer and/or Client (with optional service, staff access control & status filtering)
+// Helper to attach existing_billing_status for jobs stored inside calc_json (multi-job / incomplete jobs)
+const attachMultiJobBillingStatus = async (dbPool, rows, customerId = null) => {
+    if (!Array.isArray(rows) || rows.length === 0) return rows;
+    try {
+        let sql = `SELECT id, job_id, status, calc_json FROM billing_submissions WHERE status != 'Rejected'`;
+        const p = [];
+        if (customerId) {
+            sql += ` AND customer_id = ?`;
+            p.push(customerId);
+        }
+        sql += ` ORDER BY id DESC`;
+        const [subs] = await dbPool.execute(sql, p);
+        const jobStatusMap = new Map();
+        for (const sub of subs) {
+            if (sub.job_id && !jobStatusMap.has(Number(sub.job_id))) {
+                jobStatusMap.set(Number(sub.job_id), { id: sub.id, status: sub.status });
+            }
+            if (sub.calc_json) {
+                try {
+                    const parsed = typeof sub.calc_json === 'string' ? JSON.parse(sub.calc_json) : sub.calc_json;
+                    const allSelected = [
+                        ...(Array.isArray(parsed?.selected_jobs) ? parsed.selected_jobs : []),
+                        ...(Array.isArray(parsed?.selected_incomplete_jobs) ? parsed.selected_incomplete_jobs : []),
+                    ];
+                    for (const item of allSelected) {
+                        const jId = Number(item?.value || item?.job_id);
+                        if (jId && !jobStatusMap.has(jId)) {
+                            jobStatusMap.set(jId, { id: sub.id, status: sub.status });
+                        }
+                    }
+                } catch (_) {
+                    // ignore malformed JSON
+                }
+            }
+        }
+        return rows.map((job) => {
+            const jId = Number(job.job_id || job.id);
+            const found = jobStatusMap.get(jId);
+            if (found && !job.existing_billing_status) {
+                return {
+                    ...job,
+                    existing_billing_id: found.id,
+                    existing_billing_status: found.status,
+                };
+            }
+            return job;
+        });
+    } catch (err) {
+        console.error("attachMultiJobBillingStatus error:", err);
+        return rows;
+    }
+};
+
 const getJobsByCustomerOrClient = async (customerId, clientId = null, serviceId = null, StaffUserId = null, statusType = '6') => {
     try {
         if (!customerId && !clientId) return { status: true, data: [] };
@@ -937,59 +990,6 @@ const getJobsByCustomerOrClient = async (customerId, clientId = null, serviceId 
             }
 
             query += ` ORDER BY j.id DESC`;
-
-// Helper to attach existing_billing_status for jobs stored inside calc_json (multi-job / incomplete jobs)
-const attachMultiJobBillingStatus = async (dbPool, rows, customerId = null) => {
-    if (!Array.isArray(rows) || rows.length === 0) return rows;
-    try {
-        let sql = `SELECT id, job_id, status, calc_json FROM billing_submissions WHERE status != 'Rejected'`;
-        const p = [];
-        if (customerId) {
-            sql += ` AND customer_id = ?`;
-            p.push(customerId);
-        }
-        sql += ` ORDER BY id DESC`;
-        const [subs] = await dbPool.execute(sql, p);
-        const jobStatusMap = new Map();
-        for (const sub of subs) {
-            if (sub.job_id && !jobStatusMap.has(Number(sub.job_id))) {
-                jobStatusMap.set(Number(sub.job_id), { id: sub.id, status: sub.status });
-            }
-            if (sub.calc_json) {
-                try {
-                    const parsed = typeof sub.calc_json === 'string' ? JSON.parse(sub.calc_json) : sub.calc_json;
-                    const allSelected = [
-                        ...(Array.isArray(parsed?.selected_jobs) ? parsed.selected_jobs : []),
-                        ...(Array.isArray(parsed?.selected_incomplete_jobs) ? parsed.selected_incomplete_jobs : []),
-                    ];
-                    for (const item of allSelected) {
-                        const jId = Number(item?.value || item?.job_id);
-                        if (jId && !jobStatusMap.has(jId)) {
-                            jobStatusMap.set(jId, { id: sub.id, status: sub.status });
-                        }
-                    }
-                } catch (_) {
-                    // ignore malformed JSON
-                }
-            }
-        }
-        return rows.map((job) => {
-            const jId = Number(job.job_id || job.id);
-            const found = jobStatusMap.get(jId);
-            if (found && !job.existing_billing_status) {
-                return {
-                    ...job,
-                    existing_billing_id: found.id,
-                    existing_billing_status: found.status,
-                };
-            }
-            return job;
-        });
-    } catch (err) {
-        console.error("attachMultiJobBillingStatus error:", err);
-        return rows;
-    }
-};
 
             const [rows] = await pool.execute(query, params);
             const withBillingStatus = await attachMultiJobBillingStatus(pool, rows, customerId);

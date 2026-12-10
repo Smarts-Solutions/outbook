@@ -1099,46 +1099,6 @@ const BillingApprovals = () => {
                 </div>
                 <div className="col-md-6">
                   <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
-                    Client
-                  </span>
-                  <div className="fw-bold text-dark fs-14 mt-1" style={{ maxHeight: "90px", overflowY: "auto" }}>
-                    {Array.isArray(viewDetailsModal.calc_json?.selected_clients) && viewDetailsModal.calc_json.selected_clients.length > 0
-                      ? viewDetailsModal.calc_json.selected_clients.map((c) => c.label).filter(Boolean).join(", ")
-                      : (viewDetailsModal.client_name || "-")}
-                  </div>
-                </div>
-                <div className="col-md-6">
-                  <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
-                    Service
-                  </span>
-                  <div className="fw-semibold text-dark fs-13 mt-1" style={{ maxHeight: "90px", overflowY: "auto" }}>
-                    {Array.isArray(viewDetailsModal.calc_json?.selected_services) && viewDetailsModal.calc_json.selected_services.length > 0
-                      ? viewDetailsModal.calc_json.selected_services.map((s) => s.label).filter(Boolean).join(", ")
-                      : (viewDetailsModal.service_name || "-")}
-                  </div>
-                </div>
-                <div className="col-md-6">
-                  <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
-                    Job Name
-                  </span>
-                  <div className="fw-semibold text-dark fs-13 mt-1" style={{ maxHeight: "90px", overflowY: "auto" }}>
-                    {Array.isArray(viewDetailsModal.calc_json?.selected_jobs) && viewDetailsModal.calc_json.selected_jobs.length > 0
-                      ? viewDetailsModal.calc_json.selected_jobs.map((j) => j.label).filter(Boolean).join(", ")
-                      : (viewDetailsModal.job_name || (viewDetailsModal.job_id ? `Job #${viewDetailsModal.job_id}` : "—"))}
-                  </div>
-                </div>
-                {Array.isArray(viewDetailsModal.calc_json?.selected_incomplete_jobs) && viewDetailsModal.calc_json.selected_incomplete_jobs.length > 0 && (
-                  <div className="col-md-6">
-                    <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
-                      Incomplete Jobs
-                    </span>
-                    <div className="fw-semibold text-dark fs-13 mt-1" style={{ maxHeight: "90px", overflowY: "auto" }}>
-                      {viewDetailsModal.calc_json.selected_incomplete_jobs.map((j) => j.label).filter(Boolean).join(", ")}
-                    </div>
-                  </div>
-                )}
-                <div className="col-md-6">
-                  <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
                     Save Date
                   </span>
                   <div className="text-muted fs-13 mt-1">
@@ -1151,40 +1111,6 @@ const BillingApprovals = () => {
                   </span>
                   <div className="text-muted fs-13 mt-1">
                     {viewDetailsModal.submit_date ? convertDate1(viewDetailsModal.submit_date) : "—"}
-                  </div>
-                </div>
-                <div className="col-md-6">
-                  <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
-                    Billing Period
-                  </span>
-                  <div className="mt-1 d-flex align-items-center gap-1 flex-wrap">
-                    {viewDetailsModal.period_type && (
-                      <span
-                        className="badge px-2 py-1 fw-semibold"
-                        style={{
-                          backgroundColor: "#e8f4fd",
-                          color: "#0284c7",
-                          border: "1px solid #bae6fd",
-                          fontSize: "11px",
-                        }}
-                      >
-                        {viewDetailsModal.period_type}
-                      </span>
-                    )}
-                    <span className="badge bg-white text-primary border px-2 py-1 fw-bold fs-12">
-                      {formatPeriodDisplay(viewDetailsModal.period_label || viewDetailsModal.period_date)}
-                    </span>
-                  </div>
-                </div>
-                <div className="col-12">
-                  <span className="text-muted small text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
-                    Nomisma Line
-                  </span>
-                  <div
-                    className="p-2 rounded mt-1 border text-dark fw-medium fs-12"
-                    style={{ backgroundColor: "#ffffff" }}
-                  >
-                    {viewDetailsModal.nomisma_description || "-"}
                   </div>
                 </div>
               </div>
@@ -1207,9 +1133,9 @@ const BillingApprovals = () => {
               return (
                 <div className="mb-3">
                   <h6 className="fw-bold text-dark mb-2 fs-14">Jobs Breakdown</h6>
-                  <div className="table-responsive rounded border">
+                  <div className="table-responsive rounded border" style={{ maxHeight: "265px", overflowY: "auto" }}>
                     <table className="table table-sm align-middle mb-0" style={{ fontSize: "12.5px" }}>
-                      <thead style={{ backgroundColor: "#f1f5f9" }}>
+                      <thead style={{ backgroundColor: "#f1f5f9", position: "sticky", top: 0, zIndex: 1 }}>
                         <tr>
                           <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Client Name</th>
                           <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Service Name</th>
