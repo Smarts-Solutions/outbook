@@ -562,7 +562,8 @@ const BillingApprovals = () => {
       name: "Customer Name",
       selector: (row) => row.customer_name,
       sortable: true,
-      minWidth: "180px",
+      minWidth: "220px",
+      wrap: true,
       cell: (row) => (
         <div
           title={row.customer_name || `Customer #${row.customer_id}`}
@@ -579,7 +580,8 @@ const BillingApprovals = () => {
           ? row.calc_json.selected_clients.map((c) => c.label).filter(Boolean).join(", ")
           : (row.client_name || `Client #${row.client_id}`),
       sortable: true,
-      minWidth: "180px",
+      minWidth: "220px",
+      wrap: true,
       cell: (row) => {
         const list = Array.isArray(row.calc_json?.selected_clients) && row.calc_json.selected_clients.length > 0
           ? row.calc_json.selected_clients.map((c) => c.label).filter(Boolean)
@@ -643,7 +645,8 @@ const BillingApprovals = () => {
           : (row.job_name || (row.job_id ? `Job #${row.job_id}` : "—"));
       },
       sortable: true,
-      minWidth: "180px",
+      minWidth: "220px",
+      wrap: true,
       cell: (row) => {
         const completed = Array.isArray(row.calc_json?.selected_jobs)
           ? row.calc_json.selected_jobs.map((j) => j.label).filter(Boolean)
@@ -804,7 +807,8 @@ const BillingApprovals = () => {
         return "—";
       },
       sortable: true,
-      minWidth: "180px",
+      minWidth: "220px",
+      wrap: true,
       cell: (row) => {
         const st = (row.status || "").toLowerCase();
         if (st.includes("return")) {
@@ -823,7 +827,7 @@ const BillingApprovals = () => {
               >
                 Returned by
               </span>
-              <span className="text-dark fw-medium text-nowrap" title={name} style={{ whiteSpace: "nowrap" }}>
+              <span className="text-dark fw-medium" title={name} style={{ whiteSpace: "normal", wordBreak: "break-word" }}>
                 {name}
               </span>
             </div>
@@ -845,7 +849,7 @@ const BillingApprovals = () => {
               >
                 Rejected by
               </span>
-              <span className="text-dark fw-medium text-nowrap" title={name} style={{ whiteSpace: "nowrap" }}>
+              <span className="text-dark fw-medium" title={name} style={{ whiteSpace: "normal", wordBreak: "break-word" }}>
                 {name}
               </span>
             </div>
@@ -868,7 +872,7 @@ const BillingApprovals = () => {
               >
                 Approved by
               </span>
-              <span className="text-dark fw-medium text-nowrap" title={name} style={{ whiteSpace: "nowrap" }}>
+              <span className="text-dark fw-medium" title={name} style={{ whiteSpace: "normal", wordBreak: "break-word" }}>
                 {name}
               </span>
             </div>
