@@ -23,6 +23,7 @@ const BillingDatatable = ({
   dense = false,
   includeSno = true,
   defaultRowsPerPage = 10,
+  expandJobsOnExport = false,
 }) => {
   const noDataImage = "/assets/images/No-data-amico.png";
   const tableContainerRef = useRef(null);
@@ -224,7 +225,44 @@ const BillingDatatable = ({
       });
     }
 
-    return data.map((row, rowIndex) => {
+    const exportSourceData = expandJobsOnExport
+      ? data.flatMap((row) => {
+          let calc = row.calc_json;
+          if (typeof calc === "string") {
+            try {
+              calc = JSON.parse(calc);
+            } catch (e) {
+              calc = null;
+            }
+          }
+          const jobs = [
+            ...(Array.isArray(calc?.selected_jobs) ? calc.selected_jobs : []),
+            ...(Array.isArray(calc?.selected_incomplete_jobs) ? calc.selected_incomplete_jobs : []),
+          ];
+          if (jobs.length <= 1) return [row];
+          return jobs.map((job) => {
+            const r = job.raw_job || {};
+            const cName = r.client_name || row.client_name;
+            const sName = r.service_name || row.service_name;
+            return {
+              ...row,
+              client_name: cName,
+              service_name: sName,
+              job_name: r.job_code_id || job.label || row.job_name,
+              nomisma_description: null,
+              calc_json: {
+                ...calc,
+                selected_clients: cName ? [{ label: cName }] : calc.selected_clients,
+                selected_services: sName ? [{ label: sName }] : calc.selected_services,
+                selected_jobs: [job],
+                selected_incomplete_jobs: [],
+              },
+            };
+          });
+        })
+      : data;
+
+    return exportSourceData.map((row, rowIndex) => {
       const rowObj = {};
 
       // Parse calc_json if present

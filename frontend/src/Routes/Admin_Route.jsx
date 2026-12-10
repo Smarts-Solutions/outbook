@@ -226,7 +226,7 @@ const Admin_Route = () => {
             else if (item.permission_name === "report") {
               const reportView = item.items.find(
                 (item) => item.type === "view"
-                );
+              );
               updatedShowTab.report =
                 reportView && reportView.is_assigned === 1;
             }
@@ -287,7 +287,7 @@ const Admin_Route = () => {
               <Route path="/setting" element={<Setting />} />
               <Route path="/addcustomer" element={<Addcustomer />} />
 
-            
+
               <Route path="/customer" element={<Customer />} />
 
               <Route path="/billing" element={<BillingDashboard />} />
@@ -299,7 +299,7 @@ const Admin_Route = () => {
               <Route path="/billing/control-centre" element={<BillingControlCentre />} />
               <Route path="/billing/master-data" element={<MasterData />} />
               <Route path="/cust_details" element={<CustomerDetails />} />
-              
+
               <Route path="/service" element={<Service />} />
               <Route path="/addclient" element={<AddNewClient />} />
               <Route path="/Clientlist" element={<ClientList />} />

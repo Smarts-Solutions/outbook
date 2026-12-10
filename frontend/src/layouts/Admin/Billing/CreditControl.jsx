@@ -953,6 +953,21 @@ const CreditControl = () => {
         </div>
       ),
     },
+    {
+      name: "Nomi Description",
+      omit: true,
+      selector: (row) => {
+        if (row.nomisma_description) return row.nomisma_description;
+        const clientName = Array.isArray(row.calc_json?.selected_clients) && row.calc_json.selected_clients.length > 0
+          ? row.calc_json.selected_clients.map((c) => c.label).filter(Boolean).join(", ")
+          : (row.client_name || "");
+        const serviceName = Array.isArray(row.calc_json?.selected_services) && row.calc_json.selected_services.length > 0
+          ? row.calc_json.selected_services.map((s) => s.label).filter(Boolean).join(", ")
+          : (row.service_name || "");
+        const period = formatPeriodDisplay(row.period_label || row.periodLabel || row.period_date) || "";
+        return [clientName, serviceName, period].filter(Boolean).join(" - ") || "—";
+      },
+    },
   ];
 
   const invoiceColumns = [
@@ -1076,6 +1091,21 @@ const CreditControl = () => {
           )}
         </div>
       ),
+    },
+    {
+      name: "Nomi Description",
+      omit: true,
+      selector: (row) => {
+        if (row.nomisma_description) return row.nomisma_description;
+        const clientName = Array.isArray(row.calc_json?.selected_clients) && row.calc_json.selected_clients.length > 0
+          ? row.calc_json.selected_clients.map((c) => c.label).filter(Boolean).join(", ")
+          : (row.client_name || "");
+        const serviceName = Array.isArray(row.calc_json?.selected_services) && row.calc_json.selected_services.length > 0
+          ? row.calc_json.selected_services.map((s) => s.label).filter(Boolean).join(", ")
+          : (row.service_name || "");
+        const period = formatPeriodDisplay(row.period_label || row.periodLabel || row.period_date) || "";
+        return [clientName, serviceName, period].filter(Boolean).join(" - ") || "—";
+      },
     },
   ];
 
@@ -1248,6 +1278,7 @@ const CreditControl = () => {
                   ) : null
                 }
                 exportFileName={`Ready_To_Invoice_${billingMonth}`}
+                expandJobsOnExport={true}
                 noDataText="Nothing approved and waiting to be billed right now."
               />
             </div>
