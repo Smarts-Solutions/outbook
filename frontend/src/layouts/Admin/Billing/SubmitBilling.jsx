@@ -267,6 +267,7 @@ export const SubmitBilling = () => {
   };
   const [loadingJobs, setLoadingJobs] = useState(false);
   const [incompleteJobsList, setIncompleteJobsList] = useState([]);
+  const [filterServices, setFilterServices] = useState([]);
   const [selectedIncompleteJob, setSelectedIncompleteJob] = useState([]);
   const [loadingIncompleteJobs, setLoadingIncompleteJobs] = useState(false);
 
@@ -345,6 +346,7 @@ export const SubmitBilling = () => {
     if (Array.isArray(calcMeta?.selected_services) && calcMeta.selected_services.length > 0) {
       setSelectedService(calcMeta.selected_services);
       setServicesList(calcMeta.selected_services);
+      setFilterServices(calcMeta.selected_services);
     } else if (editData.service_id) {
       const serviceObj = {
         value: editData.service_id,
@@ -352,6 +354,7 @@ export const SubmitBilling = () => {
       };
       setSelectedService([serviceObj]);
       setServicesList([serviceObj]);
+      setFilterServices([serviceObj]);
     }
 
     // 4. Job & Incomplete Job
@@ -800,6 +803,7 @@ export const SubmitBilling = () => {
       setTableJobs([]);
       setCheckedJobIds([]);
       setSelectedJob([]);
+      setFilterServices([]);
       return;
     }
 
@@ -2104,13 +2108,30 @@ export const SubmitBilling = () => {
         netAmount: netAmount,
         grandTotal: netAmount,
         selected_clients: Array.isArray(selectedClient) ? selectedClient.map((c) => ({ value: c.value, label: c.label, client_id: c.client_id || c.value })) : [],
-        selected_services: Array.isArray(selectedService) ? selectedService.map((s) => ({ value: s.value, label: s.label })) : [],
+        selected_services:
+          filterServices.length > 0
+            ? filterServices.map((s) => ({ value: s.value, label: s.label }))
+            : Array.isArray(selectedService)
+              ? selectedService.map((s) => ({ value: s.value, label: s.label }))
+              : [],
         selected_jobs: (tableJobs.length > 0 && checkedJobIds.length > 0
-          ? tableJobs.filter((j) => checkedJobIds.some((id) => Number(id) === Number(j.value)) && !j._isIncomplete)
+          ? tableJobs.filter((j) => {
+              const isChecked = checkedJobIds.some((id) => Number(id) === Number(j.value));
+              if (!isChecked || j._isIncomplete) return false;
+              if (filterServices.length === 0) return true;
+              const sId = String(j.service_id ?? j.raw_job?.service_id ?? "");
+              return filterServices.some((fs) => String(fs.value) === sId);
+            })
           : Array.isArray(selectedJob) ? selectedJob : []
         ).map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: j.budgeted_hours ?? j.raw_job?.budgeted_hours ?? j.raw_job?.total_hours ?? null, raw_job: j.raw_job || null })),
         selected_incomplete_jobs: (tableJobs.length > 0 && checkedJobIds.length > 0
-          ? tableJobs.filter((j) => checkedJobIds.some((id) => Number(id) === Number(j.value)) && j._isIncomplete)
+          ? tableJobs.filter((j) => {
+              const isChecked = checkedJobIds.some((id) => Number(id) === Number(j.value));
+              if (!isChecked || !j._isIncomplete) return false;
+              if (filterServices.length === 0) return true;
+              const sId = String(j.service_id ?? j.raw_job?.service_id ?? "");
+              return filterServices.some((fs) => String(fs.value) === sId);
+            })
           : Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob : []
         ).map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: j.budgeted_hours ?? j.raw_job?.budgeted_hours ?? j.raw_job?.total_hours ?? null, raw_job: j.raw_job || null })),
         billing_month: billingMonth || null,
@@ -2565,80 +2586,170 @@ export const SubmitBilling = () => {
                     </div>
                   </div>
 
-                  {/* Incomplete Jobs Dropdown */}
-                  <div className="row g-3 mb-3">
-                    <div className="col-md-4">
-                      <label className="form-label fw-semibold" style={{ fontSize: "14px", color: "#344767" }}>
-                        Add Incomplete Job
-                      </label>
-                      <Select
-                        isClearable={true}
-                        closeMenuOnSelect={false}
-                        className="shadow-sm select-staff rounded-pill"
-                        isSearchable={true}
-                        maxMenuHeight={200}
-                        styles={{
-                          menu: (base) => ({ ...base, zIndex: 9999 }),
-                          option: (base) => ({ ...base, fontSize: "13px", padding: "6px 12px" }),
-                        }}
-                        isLoading={loadingIncompleteJobs}
-                        isDisabled={!practice?.value || loadingIncompleteJobs}
-                        options={incompleteJobsList
-                          .filter((inc) => {
-                            if (tableJobs.some((tj) => Number(tj.value) === Number(inc.value))) return false;
-                            if (incompleteSearchTerm.trim()) {
-                              return String(inc.label || "")
-                                .toLowerCase()
-                                .includes(incompleteSearchTerm.trim().toLowerCase());
+                  {/* Service Filter & Incomplete Jobs Dropdown */}
+                  {(() => {
+                    const serviceMap = new Map();
+                    [...jobsList, ...incompleteJobsList].forEach((j) => {
+                      const sId = j.service_id ?? j.raw_job?.service_id;
+                      const sName = j.raw_job?.service_name;
+                      if (sId && sName && !serviceMap.has(String(sId))) {
+                        serviceMap.set(String(sId), { value: sId, label: sName });
+                      }
+                    });
+                    const availableServiceOptions = Array.from(serviceMap.values());
+                    const selectedServiceIds = filterServices.map((s) => String(s.value));
+                    const selectedIncompleteValues = tableJobs.filter((j) => j._isIncomplete);
+
+                    return (
+                      <div className="row g-3 mb-3">
+                        <div className="col-md-4">
+                          <label className="form-label fw-semibold" style={{ fontSize: "14px", color: "#344767" }}>
+                            Service
+                          </label>
+                          <Select
+                            isMulti={true}
+                            isClearable={true}
+                            closeMenuOnSelect={false}
+                            className="shadow-sm select-staff"
+                            isSearchable={true}
+                            maxMenuHeight={200}
+                            styles={{
+                              menu: (base) => ({ ...base, zIndex: 9999 }),
+                              option: (base) => ({ ...base, fontSize: "13px", padding: "6px 12px" }),
+                            }}
+                            isDisabled={!practice?.value || availableServiceOptions.length === 0}
+                            options={availableServiceOptions}
+                            value={filterServices}
+                            onChange={(selected) => {
+                              setFilterServices(Array.isArray(selected) ? selected : []);
+                              setJobTablePage(1);
+                            }}
+                            placeholder={
+                              !practice?.value
+                                ? "Select customer first..."
+                                : availableServiceOptions.length === 0
+                                  ? "No services found"
+                                  : "Select service(s)..."
                             }
-                            return true;
-                          })
-                          .slice(0, visibleIncompleteCount)}
-                        onInputChange={(val) => {
-                          setIncompleteSearchTerm(val);
-                          setVisibleIncompleteCount(20);
-                        }}
-                        onMenuScrollToBottom={() => setVisibleIncompleteCount((prev) => prev + 20)}
-                        onMenuClose={() => setVisibleIncompleteCount(20)}
-                        value={null}
-                        onChange={(selected) => {
-                          if (!selected) return;
-                          if (selected?.raw_job?.existing_billing_status) {
-                            const isSameAsEditing =
-                              (editSubmissionId &&
-                                selected?.raw_job?.existing_billing_id &&
-                                Number(selected.raw_job.existing_billing_id) === Number(editSubmissionId)) ||
-                              (editData?.job_id && Number(editData.job_id) === Number(selected.value));
-                            if (!isSameAsEditing) {
-                              sweatalert.fire({
-                                icon: "warning",
-                                title: "Billing Already Exists!",
-                                html: `A billing submission for this job has already been created.<br/><br/><b>Status:</b> <span class="fw-semibold text-dark">${selected.raw_job.existing_billing_status}</span><br/><br/>You cannot submit a duplicate bill for this job. If changes are needed, please edit the existing entry from the <b>Approvals</b> tab.`,
-                                confirmButtonText: "Okay",
-                                confirmButtonColor: "#0070ba",
-                              });
-                              return;
+                          />
+                        </div>
+
+                        <div className="col-md-4">
+                          <label className="form-label fw-semibold" style={{ fontSize: "14px", color: "#344767" }}>
+                            Add Incomplete Job
+                          </label>
+                          <Select
+                            isMulti={true}
+                            isClearable={true}
+                            closeMenuOnSelect={false}
+                            className="shadow-sm select-staff"
+                            isSearchable={true}
+                            maxMenuHeight={220}
+                            styles={{
+                              control: (base) => ({ ...base, minHeight: "38px" }),
+                              menu: (base) => ({ ...base, zIndex: 9999 }),
+                              option: (base) => ({ ...base, fontSize: "13px", padding: "6px 12px" }),
+                            }}
+                            isLoading={loadingIncompleteJobs}
+                            isDisabled={!practice?.value || loadingIncompleteJobs}
+                            options={incompleteJobsList
+                              .filter((inc) => {
+                                if (selectedServiceIds.length > 0) {
+                                  const incServiceId = String(inc.service_id ?? inc.raw_job?.service_id ?? "");
+                                  if (!selectedServiceIds.includes(incServiceId)) return false;
+                                }
+                                if (incompleteSearchTerm.trim()) {
+                                  return String(inc.label || "")
+                                    .toLowerCase()
+                                    .includes(incompleteSearchTerm.trim().toLowerCase());
+                                }
+                                return true;
+                              })
+                              .slice(0, visibleIncompleteCount)}
+                            onInputChange={(val) => {
+                              setIncompleteSearchTerm(val);
+                              setVisibleIncompleteCount(20);
+                            }}
+                            onMenuScrollToBottom={() => setVisibleIncompleteCount((prev) => prev + 20)}
+                            onMenuClose={() => setVisibleIncompleteCount(20)}
+                            value={selectedIncompleteValues}
+                            onChange={(selectedOptions) => {
+                              const nextSelected = Array.isArray(selectedOptions) ? selectedOptions : [];
+                              const validSelected = [];
+
+                              for (const opt of nextSelected) {
+                                const alreadyInTable = tableJobs.some(
+                                  (tj) => tj._isIncomplete && Number(tj.value) === Number(opt.value)
+                                );
+                                if (!alreadyInTable && opt?.raw_job?.existing_billing_status) {
+                                  const isSameAsEditing =
+                                    (editSubmissionId &&
+                                      opt?.raw_job?.existing_billing_id &&
+                                      Number(opt.raw_job.existing_billing_id) === Number(editSubmissionId)) ||
+                                    (editData?.job_id && Number(editData.job_id) === Number(opt.value));
+                                  if (!isSameAsEditing) {
+                                    sweatalert.fire({
+                                      icon: "warning",
+                                      title: "Billing Already Exists!",
+                                      html: `A billing submission for this job has already been created.<br/><br/><b>Status:</b> <span class="fw-semibold text-dark">${opt.raw_job.existing_billing_status}</span><br/><br/>You cannot submit a duplicate bill for this job. If changes are needed, please edit the existing entry from the <b>Approvals</b> tab.`,
+                                      confirmButtonText: "Okay",
+                                      confirmButtonColor: "#0070ba",
+                                    });
+                                    continue;
+                                  }
+                                }
+                                const existingEntry = tableJobs.find(
+                                  (tj) => tj._isIncomplete && Number(tj.value) === Number(opt.value)
+                                );
+                                validSelected.push(existingEntry ? existingEntry : { ...opt, _isIncomplete: true });
+                              }
+
+                              const removedIds = tableJobs
+                                .filter(
+                                  (tj) =>
+                                    tj._isIncomplete &&
+                                    !validSelected.some((v) => Number(v.value) === Number(tj.value))
+                                )
+                                .map((tj) => Number(tj.value));
+
+                              setTableJobs((prev) => [
+                                ...[...validSelected].reverse(),
+                                ...prev.filter((tj) => !tj._isIncomplete),
+                              ]);
+
+                              if (removedIds.length > 0) {
+                                setCheckedJobIds((prev) =>
+                                  prev.filter((id) => !removedIds.includes(Number(id)))
+                                );
+                              }
+                            }}
+                            placeholder={
+                              !practice?.value
+                                ? "Select customer first..."
+                                : loadingIncompleteJobs
+                                  ? "Loading incomplete jobs..."
+                                  : incompleteJobsList.length === 0
+                                    ? "No incomplete jobs found"
+                                    : "Search & select incomplete job to add..."
                             }
-                          }
-                          const newEntry = { ...selected, _isIncomplete: true };
-                          setTableJobs((prev) => [newEntry, ...prev]);
-                        }}
-                        placeholder={
-                          !practice?.value
-                            ? "Select customer first..."
-                            : loadingIncompleteJobs
-                              ? "Loading incomplete jobs..."
-                              : incompleteJobsList.length === 0
-                                ? "No incomplete jobs found"
-                                : "Search & select incomplete job to add..."
-                        }
-                      />
-                    </div>
-                  </div>
+                          />
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* Customer Jobs Table */}
                   {(() => {
-                    const tableData = tableJobs.map((j, idx) => {
+                    const selectedServiceIds = filterServices.map((s) => String(s.value));
+                    const filteredTableJobs =
+                      selectedServiceIds.length > 0
+                        ? tableJobs.filter((j) => {
+                            const sId = String(j.service_id ?? j.raw_job?.service_id ?? "");
+                            return selectedServiceIds.includes(sId);
+                          })
+                        : tableJobs;
+
+                    const tableData = filteredTableJobs.map((j, idx) => {
                       const r = j.raw_job || {};
                       const hours = j.budgeted_hours ?? r.budgeted_hours ?? r.total_hours ?? "-";
                       const statusLabel = r.status_name || (j._isIncomplete ? "Incomplete" : "Completed");
@@ -2648,6 +2759,13 @@ export const SubmitBilling = () => {
                         _isIncomplete: j._isIncomplete,
                         client_name: r.client_name || "-",
                         service_name: r.service_name || "-",
+                        engagement_model:
+                          r.engagement_model_name ||
+                          r.engagement_model ||
+                          (activeEngagementsList.length > 0
+                            ? activeEngagementsList.map((m) => m?.label || m?.value).filter(Boolean).join(", ")
+                            : selectedEngData?.engagement_model) ||
+                          "-",
                         job_id_label: r.job_code_id || j.label || "-",
                         hours,
                         billing_period: r.period_type || "-",
@@ -2756,6 +2874,7 @@ export const SubmitBilling = () => {
                       { name: "Client Name", selector: (row) => row.client_name, sortable: true, minWidth: "180px", wrap: true },
                       { name: "Job ID", selector: (row) => row.job_id_label, sortable: true, minWidth: "200px", wrap: true },
                       { name: "Service", selector: (row) => row.service_name, sortable: true, minWidth: "140px", wrap: true },
+                      { name: "Engagement Model", selector: (row) => row.engagement_model, sortable: true, minWidth: "160px", wrap: true },
                       {
                         name: "Budgeted Hours",
                         selector: (row) => row.hours,
@@ -2812,21 +2931,6 @@ export const SubmitBilling = () => {
                       { name: "Billing Period", selector: (row) => row.billing_period, sortable: true, minWidth: "120px", wrap: true },
                       { name: "Period Date", selector: (row) => row.period_date, sortable: true, minWidth: "140px", wrap: true },
                       { name: "Status", selector: (row) => row.status_label, sortable: true, minWidth: "160px", wrap: true },
-                      {
-                        name: "Action",
-                        width: "90px",
-                        sortable: false,
-                        cell: (row) => (
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-danger d-flex align-items-center justify-content-center p-1"
-                            onClick={() => handleRemoveJob(row.job_value)}
-                            title="Remove job from table"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        ),
-                      },
                     ];
 
                     return (
