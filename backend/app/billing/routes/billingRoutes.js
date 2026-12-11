@@ -15,21 +15,9 @@ router.post('/getActiveClients', verifyToken, billingController.getActiveClients
 router.get('/getCustomerEngagementDetails', verifyToken, billingController.getCustomerEngagementDetails);
 router.post('/getCustomerEngagementDetails', verifyToken, billingController.getCustomerEngagementDetails);
 
-// Hierarchy APIs: Client -> Job -> Service -> JobType
-router.post('/getClientsByCustomer', verifyToken, billingController.getClientsByCustomer);
-router.get('/getClientsByCustomer', verifyToken, billingController.getClientsByCustomer);
-
+// Jobs API (Completed & Incomplete jobs by Customer with staff access)
 router.post('/getJobs', verifyToken, billingController.getJobs);
 router.get('/getJobs', verifyToken, billingController.getJobs);
-
-router.post('/getServices', verifyToken, billingController.getServices);
-router.get('/getServices', verifyToken, billingController.getServices);
-
-router.post('/getJobTypes', verifyToken, billingController.getJobTypes);
-router.get('/getJobTypes', verifyToken, billingController.getJobTypes);
-
-router.post('/getServicesByClient', verifyToken, billingController.getServicesByClient);
-router.get('/getServicesByClient', verifyToken, billingController.getServicesByClient);
 
 // Timesheet Contributors API (Staff who worked on Customer + Client + Service)
 router.post('/getTimesheetContributors', verifyToken, billingController.getTimesheetContributors);

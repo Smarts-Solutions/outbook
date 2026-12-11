@@ -38,58 +38,10 @@ export async function getCustomerEngagementDetailsBilling(data, token) {
   }
 }
 
-// 4. Get Clients By Customer
-export async function getClientsByCustomerBilling(data, token) {
-  try {
-    const res = await axios.post(`${Config.base_url}billing/getClientsByCustomer`, data, {
-      headers: header(token),
-    });
-    return res?.data;
-  } catch (err) {
-    return err?.response?.data || { status: false, message: err.message };
-  }
-}
-
-// 5. Get Jobs (filtered by customer_id and/or client_id)
+// 4. Get Jobs (filtered by customer_id, StaffUserId, status_type)
 export async function getJobsBilling(data, token) {
   try {
     const res = await axios.post(`${Config.base_url}billing/getJobs`, data, {
-      headers: header(token),
-    });
-    return res?.data;
-  } catch (err) {
-    return err?.response?.data || { status: false, message: err.message };
-  }
-}
-
-// 6. Get Services
-export async function getServicesBilling(data, token) {
-  try {
-    const res = await axios.post(`${Config.base_url}billing/getServices`, data, {
-      headers: header(token),
-    });
-    return res?.data;
-  } catch (err) {
-    return err?.response?.data || { status: false, message: err.message };
-  }
-}
-
-// 7. Get Job Types
-export async function getJobTypesBilling(data, token) {
-  try {
-    const res = await axios.post(`${Config.base_url}billing/getJobTypes`, data, {
-      headers: header(token),
-    });
-    return res?.data;
-  } catch (err) {
-    return err?.response?.data || { status: false, message: err.message };
-  }
-}
-
-// 8. Get Services from existing jobs for a given client
-export async function getServicesByClientBilling(data, token) {
-  try {
-    const res = await axios.post(`${Config.base_url}billing/getServicesByClient`, data, {
       headers: header(token),
     });
     return res?.data;

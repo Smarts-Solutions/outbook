@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Select from 'react-select';
-import { getActiveCustomersBilling, getCustomerEngagementDetailsBilling, getClientsByCustomerBilling, getJobsBilling, getServicesBilling, getJobTypesBilling, getServicesByClientBilling, getTimesheetContributorsBilling, submitBillingApi } from '../../../Services/Billing/BillingService';
+import { getActiveCustomersBilling, getCustomerEngagementDetailsBilling, getJobsBilling, getTimesheetContributorsBilling, submitBillingApi } from '../../../Services/Billing/BillingService';
 import { Steps } from 'antd';
 const { Step } = Steps;
 import { useNavigate, useLocation } from "react-router-dom";
@@ -252,6 +252,12 @@ export const SubmitBilling = () => {
   const [loadingClients, setLoadingClients] = useState(false);
 
   const [jobsList, setJobsList] = useState([]);
+  const [tableJobs, setTableJobs] = useState([]);
+  const [checkedJobIds, setCheckedJobIds] = useState([]);
+  const [jobTablePage, setJobTablePage] = useState(1);
+  const [jobTableRowsPerPage, setJobTableRowsPerPage] = useState(10);
+  const [visibleIncompleteCount, setVisibleIncompleteCount] = useState(20);
+  const [incompleteSearchTerm, setIncompleteSearchTerm] = useState("");
   const [selectedJob, setSelectedJob] = useState([]);
   // Safe helper alias in case any leftover callback references setSelectedJobs
   const setSelectedJobs = (val) => {
@@ -787,22 +793,12 @@ export const SubmitBilling = () => {
     fetchClientServices();
   }, [selectedClient]);
 
-  // Fetch Completed Jobs when Customer, Client, and Service are selected
+  // Fetch Completed Jobs when Customer (practice) is selected
   useEffect(() => {
-    const clientIds = Array.isArray(selectedClient)
-      ? selectedClient.map((c) => c.value).filter(Boolean)
-      : selectedClient?.value
-        ? [selectedJob?.client_id || (Array.isArray(selectedClient) ? selectedClient[0]?.value : selectedClient?.value)]
-        : [];
-
-    const serviceIds = Array.isArray(selectedService)
-      ? selectedService.map((s) => s.value).filter(Boolean)
-      : selectedService?.value
-        ? [(selectedJob?.service_id || (Array.isArray(selectedService) ? selectedService[0]?.value : selectedService?.value))]
-        : [];
-
-    if (!practice?.value || clientIds.length === 0 || serviceIds.length === 0) {
+    if (!practice?.value) {
       setJobsList([]);
+      setTableJobs([]);
+      setCheckedJobIds([]);
       setSelectedJob([]);
       return;
     }
@@ -818,10 +814,8 @@ export const SubmitBilling = () => {
         const res = await getJobsBilling(
           {
             customer_id: practice.value,
-            client_id: clientIds,
-            service_id: serviceIds,
             StaffUserId: currentStaffId,
-            status_type: ["6", "7", "17", "18", "19", "20"], // All Completed statuses (Completed, Draft Sent, Update Sent, Filed, etc.)
+            status_type: "completed",
           },
           getAuthToken()
         );
@@ -829,26 +823,45 @@ export const SubmitBilling = () => {
         if (!isSubscribed) return;
 
         if (res && res.status && Array.isArray(res.data)) {
-          const formatted = res.data.map((j) => {
-            let label = j.job_code_id || ("Job #" + j.job_id);
-            return {
-              value: j.job_id,
-              label: label,
-              raw_job: j,
-              status_name: j.status_name || null,
-              existing_billing_status: j.existing_billing_status || null,
-            };
+          const formatted = res.data.map((j) => ({
+            value: j.job_id,
+            label: j.job_code_id || ("Job #" + j.job_id),
+            raw_job: j,
+            status_name: j.status_name || null,
+            existing_billing_status: j.existing_billing_status || null,
+            _isIncomplete: false,
+          }));
+
+          const savedCompleted = Array.isArray(editData?.calc_json?.selected_jobs)
+            ? editData.calc_json.selected_jobs
+            : [];
+          const savedIncomplete = Array.isArray(editData?.calc_json?.selected_incomplete_jobs)
+            ? editData.calc_json.selected_incomplete_jobs.map((inc) => ({ ...inc, _isIncomplete: true }))
+            : [];
+          const savedAll = [...savedCompleted, ...savedIncomplete];
+
+          const mergedTable = formatted.map((item) => {
+            const savedMatch = savedAll.find((s) => Number(s.value) === Number(item.value));
+            return savedMatch && savedMatch.budgeted_hours
+              ? { ...item, budgeted_hours: savedMatch.budgeted_hours }
+              : item;
           });
 
-          // If editing and editData has job_id not currently in list, keep it
-          if (editData?.job_id && !formatted.some((item) => item.value === editData.job_id)) {
-            formatted.unshift({
-              value: editData.job_id,
-              label: editData.job_name || ("Job #" + editData.job_id),
-            });
-          }
+          savedIncomplete.forEach((inc) => {
+            if (!mergedTable.some((t) => Number(t.value) === Number(inc.value))) {
+              mergedTable.unshift(inc);
+            }
+          });
 
           setJobsList(formatted);
+          setTableJobs(mergedTable);
+          if (savedAll.length > 0) {
+            setCheckedJobIds(savedAll.map((s) => s.value).filter(Boolean));
+          } else if (editData?.job_id) {
+            setCheckedJobIds([editData.job_id]);
+          } else {
+            setCheckedJobIds([]);
+          }
 
           // Auto-select job only in edit mode if editData.job_id is present
           const applyJobPeriod = (jobItem) => {
@@ -953,7 +966,7 @@ export const SubmitBilling = () => {
         ? [selectedService.value]
         : [];
 
-    if (!practice?.value || clientIds.length === 0) {
+    if (!practice?.value) {
       setIncompleteJobsList([]);
       setSelectedIncompleteJob([]);
       return;
@@ -970,8 +983,6 @@ export const SubmitBilling = () => {
         const res = await getJobsBilling(
           {
             customer_id: practice.value,
-            client_id: clientIds,
-            ...(serviceIds.length > 0 ? { service_id: serviceIds } : {}),
             StaffUserId: currentStaffId,
             status_type: "not_completed",
           },
@@ -2081,8 +2092,14 @@ export const SubmitBilling = () => {
         grandTotal: netAmount,
         selected_clients: Array.isArray(selectedClient) ? selectedClient.map((c) => ({ value: c.value, label: c.label, client_id: c.client_id || c.value })) : [],
         selected_services: Array.isArray(selectedService) ? selectedService.map((s) => ({ value: s.value, label: s.label })) : [],
-        selected_jobs: Array.isArray(selectedJob) ? selectedJob.map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: j.budgeted_hours ?? j.raw_job?.total_hours ?? j.raw_job?.budgeted_hours ?? null, raw_job: j.raw_job || null })) : [],
-        selected_incomplete_jobs: Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob.map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: j.budgeted_hours ?? j.raw_job?.total_hours ?? j.raw_job?.budgeted_hours ?? null, raw_job: j.raw_job || null })) : [],
+        selected_jobs: (tableJobs.length > 0
+          ? tableJobs.filter((j) => checkedJobIds.some((id) => Number(id) === Number(j.value)) && !j._isIncomplete)
+          : Array.isArray(selectedJob) ? selectedJob : []
+        ).map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: j.budgeted_hours ?? j.raw_job?.budgeted_hours ?? j.raw_job?.total_hours ?? null, raw_job: j.raw_job || null })),
+        selected_incomplete_jobs: (tableJobs.length > 0
+          ? tableJobs.filter((j) => checkedJobIds.some((id) => Number(id) === Number(j.value)) && j._isIncomplete)
+          : Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob : []
+        ).map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: j.budgeted_hours ?? j.raw_job?.budgeted_hours ?? j.raw_job?.total_hours ?? null, raw_job: j.raw_job || null })),
         billing_month: billingMonth || null,
       };
 
@@ -2215,56 +2232,72 @@ export const SubmitBilling = () => {
   };
 
   const handleStep2Continue = () => {
-    if (!(Array.isArray(selectedClient) ? selectedClient.length > 0 : Boolean(selectedClient?.value))) {
-      sweatalert.fire({
-        icon: "warning",
-        title: "Client Required",
-        text: "Please select a Client before continuing.",
-        confirmButtonColor: "#26bdf0",
-      });
-      return false;
-    }
-
-    if (!selectedService || !(selectedJob?.service_id || (Array.isArray(selectedService) ? selectedService[0]?.value : selectedService?.value))) {
-      sweatalert.fire({
-        icon: "warning",
-        title: "Service Required",
-        text: "Please select a Service before continuing.",
-        confirmButtonColor: "#26bdf0",
-      });
-      return false;
-    }
-
-    const hasCompletedJob = Array.isArray(selectedJob) ? selectedJob.length > 0 : Boolean(selectedJob?.value);
-    const hasIncompleteJob = Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob.length > 0 : Boolean(selectedIncompleteJob?.value);
-    if (!hasCompletedJob && !hasIncompleteJob) {
+    const checkedRows = tableJobs.filter((j) => checkedJobIds.includes(j.value));
+    if (checkedRows.length === 0) {
       sweatalert.fire({
         icon: "warning",
         title: "Job Required",
-        text: "Please select at least one Job or Incomplete Job before continuing.",
+        text: "Please select at least one job using the checkbox before continuing.",
         confirmButtonColor: "#26bdf0",
       });
       return false;
     }
 
-    if (!periodType) {
-      sweatalert.fire({
-        icon: "warning",
-        title: "Billing Period Required",
-        text: "Please select a Billing Period type before continuing.",
-        confirmButtonColor: "#26bdf0",
+    if (editSubmissionId) {
+      const invalidHoursJob = checkedRows.find((row) => {
+        const h = String(row.budgeted_hours ?? row.raw_job?.budgeted_hours ?? row.raw_job?.total_hours ?? "").trim();
+        if (!h || h === "-" || h === "00:00" || h === "0:00") return true;
+        const [hrs = "0", mins = "0"] = h.split(":");
+        return Number(hrs) === 0 && Number(mins) === 0;
       });
-      return false;
+      if (invalidHoursJob) {
+        sweatalert.fire({
+          icon: "warning",
+          title: "Budgeted Hours Required",
+          text: `Please enter valid Budgeted Hours (greater than 00:00) for ${invalidHoursJob.raw_job?.job_code_id || invalidHoursJob.label || "selected job"}.`,
+          confirmButtonColor: "#26bdf0",
+        });
+        return false;
+      }
     }
 
-    if (!periodDate || !periodDate.trim()) {
-      sweatalert.fire({
-        icon: "warning",
-        title: "Period Date Required",
-        text: "Please provide a Period Date before continuing.",
-        confirmButtonColor: "#26bdf0",
-      });
-      return false;
+    const completedChecked = checkedRows.filter((j) => !j._isIncomplete);
+    const incompleteChecked = checkedRows.filter((j) => j._isIncomplete);
+    setSelectedJob(completedChecked);
+    setSelectedIncompleteJob(incompleteChecked);
+
+    const uniqueClientsMap = new Map();
+    const uniqueServicesMap = new Map();
+    checkedRows.forEach((row) => {
+      const r = row.raw_job || {};
+      if (r.client_id && !uniqueClientsMap.has(r.client_id)) {
+        uniqueClientsMap.set(r.client_id, {
+          value: r.client_id,
+          label: r.client_name || `Client #${r.client_id}`,
+          client_id: r.client_id,
+        });
+      }
+      if (r.service_id && !uniqueServicesMap.has(r.service_id)) {
+        uniqueServicesMap.set(r.service_id, {
+          value: r.service_id,
+          label: r.service_name || `Service #${r.service_id}`,
+        });
+      }
+    });
+
+    if (uniqueClientsMap.size > 0) {
+      setSelectedClient(Array.from(uniqueClientsMap.values()));
+    }
+    if (uniqueServicesMap.size > 0) {
+      setSelectedService(Array.from(uniqueServicesMap.values()));
+    }
+
+    const firstJob = checkedRows[0]?.raw_job || {};
+    if (firstJob.period_type && !periodType) {
+      setPeriodType(firstJob.period_type);
+    }
+    if (firstJob.period_date && !periodDate) {
+      setPeriodDate(firstJob.period_date);
     }
 
     setSubmitStep(3);
@@ -2519,735 +2552,82 @@ export const SubmitBilling = () => {
                     </div>
                   </div>
 
-                  {/* Form fields: Client Name, Service Type, and Job Dropdown */}
-                  <div className="row g-4 mb-4">
-                    {/* Client Name Dropdown */}
-                    <div className="col-lg-4 col-md-6">
-                      <label className="form-label text-muted small mb-1 fw-medium">
-                        Client Name
-                      </label>
-                      <Select
-                        isMulti={true}
-                        isClearable={true}
-                        closeMenuOnSelect={false}
-                        styles={{ valueContainer: (base) => ({ ...base, maxHeight: "85px", overflowY: "auto" }) }}
-                        className="shadow-sm select-staff rounded-pill"
-                        isSearchable={true}
-                        isLoading={loadingClients}
-                        isDisabled={!practice}
-                        options={clientsList}
-                        value={selectedClient}
-                        onChange={(selected) => {
-                          const next = selected || [];
-                          setSelectedClient(next);
-                          if (next.length === 0) {
-                            setSelectedService([]);
-                            setSelectedJob([]);
-                            setSelectedIncompleteJob([]);
-                            setJobsList([]);
-                            setIncompleteJobsList([]);
-                            resetStep3States();
-                          }
-                        }}
-                        onInputChange={(val, actionMeta) => handleClientSearch(val, actionMeta)}
-                        onMenuScrollToBottom={() => {
-                          if (clientHasMore && !loadingClients) {
-                            fetchClientsPaginated({
-                              searchValue: clientSearch,
-                              pageNo: clientPage + 1,
-                              append: true,
-                            });
-                          }
-                        }}
-                        onMenuOpen={() => {
-                          if (clientSearch !== "") {
-                            setClientSearch("");
-                            setClientPage(1);
-                            fetchClientsPaginated({ searchValue: "", pageNo: 1, append: false });
-                          } else if (clientsList.length === 0 && practice) {
-                            fetchClientsPaginated({ searchValue: "", pageNo: 1, append: false });
-                          }
-                        }}
-                        placeholder={
-                          !practice
-                            ? "Select a customer first..."
-                            : loadingClients && clientsList.length === 0
-                              ? "Loading clients..."
-                              : clientsList.length === 0
-                                ? "No clients found for this customer"
-                                : "Select Client..."
-                        }
-                      />
-                    </div>
-
-                    {/* Services Dropdown (populated from client's jobs) */}
-                    <div className="col-lg-4 col-md-6">
-                      <label className="form-label text-muted small mb-1 fw-medium">
-                        Service
-                      </label>
-                      <Select
-                        isMulti={true}
-                        isClearable={true}
-                        closeMenuOnSelect={false}
-                        styles={{ valueContainer: (base) => ({ ...base, maxHeight: "85px", overflowY: "auto" }) }}
-                        className="shadow-sm select-staff rounded-pill"
-                        isSearchable={true}
-                        isLoading={loadingServices}
-                        isDisabled={!(Array.isArray(selectedClient) ? selectedClient.length > 0 : selectedClient) || loadingServices}
-                        options={servicesList}
-                        value={selectedService}
-                        onChange={(selected) => {
-                          const next = selected || [];
-                          setSelectedService(next);
-                          if (next.length === 0) {
-                            setSelectedJob([]);
-                            setJobsList([]);
-                            setSelectedIncompleteJob([]);
-                            setIncompleteJobsList([]);
-                          }
-                        }}
-                        placeholder={
-                          !(Array.isArray(selectedClient) ? selectedClient.length > 0 : selectedClient)
-                            ? "Select client first..."
-                            : loadingServices
-                              ? "Loading services..."
-                              : servicesList.length === 0
-                                ? "No services found"
-                                : "Select Service..."
-                        }
-                      />
-                    </div>
-
-                    {/* Job Dropdown (Filtered to Completed Jobs for selected Customer, Client & Service with Staff Access) */}
-                    <div className="col-lg-4 col-md-12">
-                      <div className="d-flex align-items-center justify-content-between mb-1">
-                        <label className="form-label text-muted small mb-0 fw-medium">
-                          Job
-                        </label>
-                        {selectedJob?.raw_job?.status_name && (
-                          <span
-                            className="badge px-2 py-0 fw-semibold align-self-center"
-                            style={{
-                              backgroundColor: "#e8f5e9",
-                              color: "#2e7d32",
-                              border: "1px solid #c8e6c9",
-                              fontSize: "11px",
-                              lineHeight: "17px",
-                            }}
-                          >
-                            {selectedJob.raw_job.status_name}
-                          </span>
-                        )}
-                      </div>
-                      <Select
-                        isMulti={true}
-                        isClearable={true}
-                        closeMenuOnSelect={false}
-                        styles={{ valueContainer: (base) => ({ ...base, maxHeight: "85px", overflowY: "auto" }) }}
-                        className="shadow-sm select-staff rounded-pill"
-                        isSearchable={true}
-                        isLoading={loadingJobs}
-                        isDisabled={!(Array.isArray(selectedService) ? selectedService.length > 0 : selectedService) || loadingJobs}
-                        options={jobsList}
-                        value={selectedJob}
-                        onChange={(selected) => {
-                          const selectedList = Array.isArray(selected) ? selected : selected ? [selected] : [];
-                          const blockedJob = selectedList.find((item) => {
-                            if (!item?.raw_job?.existing_billing_status) return false;
-                            const isSameAsEditing =
-                              (editSubmissionId && item?.raw_job?.existing_billing_id && Number(item.raw_job.existing_billing_id) === Number(editSubmissionId)) ||
-                              (editData?.job_id && Number(editData.job_id) === Number(item.value));
-                            return !isSameAsEditing;
-                          });
-                          if (blockedJob) {
-                            const existingStatus = blockedJob.raw_job.existing_billing_status;
-                            sweatalert.fire({
-                              icon: "warning",
-                              title: "Billing Already Exists!",
-                              html: `A billing submission for this job has already been created.<br/><br/><b>Status:</b> <span class="fw-semibold text-dark">${existingStatus}</span><br/><br/>You cannot submit a duplicate bill for this job. If changes are needed, please edit the existing entry from the <b>Approvals</b> tab.`,
-                              confirmButtonText: "Okay",
-                              confirmButtonColor: "#0070ba",
-                            });
-                            const filtered = selectedList.filter((item) => item.value !== blockedJob.value);
-                            setSelectedJob(filtered);
-                            return;
-                          }
-                          setSelectedJob(selectedList);
-                        }}
-                        placeholder={
-                          !(Array.isArray(selectedClient) ? selectedClient.length > 0 : selectedClient)
-                            ? "Select client first..."
-                            : !(Array.isArray(selectedService) ? selectedService.length > 0 : selectedService)
-                              ? "Select service first..."
-                              : loadingJobs
-                                ? "Loading completed jobs..."
-                                : jobsList.length === 0
-                                  ? "No completed jobs found"
-                                  : "Select Job..."
-                        }
-                      />
-                    </div>
-
-                    {/* Incomplete / Pending Job */}
-                    <div className="col-md-4 mb-3">
+                  {/* Incomplete Jobs Dropdown */}
+                  <div className="row g-3 mb-3">
+                    <div className="col-md-4">
                       <label className="form-label fw-semibold" style={{ fontSize: "14px", color: "#344767" }}>
-                        Incomplete Job
+                        Add Incomplete Job
                       </label>
                       <Select
-                        isMulti={true}
                         isClearable={true}
                         closeMenuOnSelect={false}
-                        styles={{ valueContainer: (base) => ({ ...base, maxHeight: "85px", overflowY: "auto" }) }}
                         className="shadow-sm select-staff rounded-pill"
                         isSearchable={true}
+                        maxMenuHeight={200}
+                        styles={{
+                          menu: (base) => ({ ...base, zIndex: 9999 }),
+                          option: (base) => ({ ...base, fontSize: "13px", padding: "6px 12px" }),
+                        }}
                         isLoading={loadingIncompleteJobs}
-                        isDisabled={!(Array.isArray(selectedClient) ? selectedClient.length > 0 : selectedClient) || loadingIncompleteJobs}
-                        options={incompleteJobsList}
-                        value={selectedIncompleteJob}
+                        isDisabled={!practice?.value || loadingIncompleteJobs}
+                        options={incompleteJobsList
+                          .filter((inc) => {
+                            if (tableJobs.some((tj) => Number(tj.value) === Number(inc.value))) return false;
+                            if (incompleteSearchTerm.trim()) {
+                              return String(inc.label || "")
+                                .toLowerCase()
+                                .includes(incompleteSearchTerm.trim().toLowerCase());
+                            }
+                            return true;
+                          })
+                          .slice(0, visibleIncompleteCount)}
+                        onInputChange={(val) => {
+                          setIncompleteSearchTerm(val);
+                          setVisibleIncompleteCount(20);
+                        }}
+                        onMenuScrollToBottom={() => setVisibleIncompleteCount((prev) => prev + 20)}
+                        onMenuClose={() => setVisibleIncompleteCount(20)}
+                        value={null}
                         onChange={(selected) => {
-                          const selectedList = Array.isArray(selected) ? selected : selected ? [selected] : [];
-                          const blockedJob = selectedList.find((item) => {
-                            if (!item?.raw_job?.existing_billing_status) return false;
+                          if (!selected) return;
+                          if (selected?.raw_job?.existing_billing_status) {
                             const isSameAsEditing =
-                              (editSubmissionId && item?.raw_job?.existing_billing_id && Number(item.raw_job.existing_billing_id) === Number(editSubmissionId)) ||
-                              (editData?.job_id && Number(editData.job_id) === Number(item.value));
-                            return !isSameAsEditing;
-                          });
-                          if (blockedJob) {
-                            const existingStatus = blockedJob.raw_job.existing_billing_status;
-                            sweatalert.fire({
-                              icon: "warning",
-                              title: "Billing Already Exists!",
-                              html: `A billing submission for this job has already been created.<br/><br/><b>Status:</b> <span class="fw-semibold text-dark">${existingStatus}</span><br/><br/>You cannot submit a duplicate bill for this job. If changes are needed, please edit the existing entry from the <b>Approvals</b> tab.`,
-                              confirmButtonText: "Okay",
-                              confirmButtonColor: "#0070ba",
-                            });
-                            const filtered = selectedList.filter((item) => item.value !== blockedJob.value);
-                            setSelectedIncompleteJob(filtered);
-                            return;
+                              (editSubmissionId &&
+                                selected?.raw_job?.existing_billing_id &&
+                                Number(selected.raw_job.existing_billing_id) === Number(editSubmissionId)) ||
+                              (editData?.job_id && Number(editData.job_id) === Number(selected.value));
+                            if (!isSameAsEditing) {
+                              sweatalert.fire({
+                                icon: "warning",
+                                title: "Billing Already Exists!",
+                                html: `A billing submission for this job has already been created.<br/><br/><b>Status:</b> <span class="fw-semibold text-dark">${selected.raw_job.existing_billing_status}</span><br/><br/>You cannot submit a duplicate bill for this job. If changes are needed, please edit the existing entry from the <b>Approvals</b> tab.`,
+                                confirmButtonText: "Okay",
+                                confirmButtonColor: "#0070ba",
+                              });
+                              return;
+                            }
                           }
-                          setSelectedIncompleteJob(selectedList);
+                          const newEntry = { ...selected, _isIncomplete: true };
+                          setTableJobs((prev) => [newEntry, ...prev]);
                         }}
                         placeholder={
-                          !(Array.isArray(selectedClient) ? selectedClient.length > 0 : selectedClient)
-                            ? "Select client first..."
+                          !practice?.value
+                            ? "Select customer first..."
                             : loadingIncompleteJobs
                               ? "Loading incomplete jobs..."
                               : incompleteJobsList.length === 0
                                 ? "No incomplete jobs found"
-                                : "Select Incomplete Job..."
+                                : "Search & select incomplete job to add..."
                         }
                       />
                     </div>
                   </div>
 
-                  {/* Billing Period row */}
+                  {/* Customer Jobs Table */}
                   {(() => {
-                    const primaryService = Array.isArray(selectedService) ? selectedService[0] : selectedService;
-                    const isServiceSelected = Boolean(primaryService?.value);
-                    const serviceAllowedTypes = primaryService?.value ? getAllowedPeriodTypesForService(primaryService.value) : [];
-
-                    // Strictly build available period types from the service's allowed frequencies
-                    let availablePeriodTypes = serviceAllowedTypes.map((sType) => {
-                      const matched = (primaryService?.period_types || []).find(
-                        (pt) => pt.type?.toLowerCase() === sType.toLowerCase()
-                      );
-                      return matched || { type: sType, dates: [] };
-                    });
-
-                    // If a job is selected and has a valid period_type that is in serviceAllowedTypes
-                    if (selectedJob?.raw_job?.period_type) {
-                      const jType = selectedJob.raw_job.period_type;
-                      const jDate = selectedJob.raw_job.period_date;
-                      let matchType = availablePeriodTypes.find(
-                        (pt) => pt.type?.toLowerCase() === jType.toLowerCase()
-                      );
-                      if (matchType) {
-                        if (jDate && !matchType.dates.includes(jDate)) {
-                          matchType.dates = [jDate, ...matchType.dates];
-                        }
-                        // Move selected job's period type to the top
-                        availablePeriodTypes = [matchType, ...availablePeriodTypes.filter((pt) => pt !== matchType)];
-                      }
-                    }
-
-                    // In Edit mode, if editData period_type is valid for this service, ensure it's available
-                    if (editData?.period_type && !availablePeriodTypes.some((pt) => pt.type === editData.period_type)) {
-                      if (serviceAllowedTypes.length === 0 || serviceAllowedTypes.some((st) => st.toLowerCase() === editData.period_type.toLowerCase())) {
-                        availablePeriodTypes.unshift({
-                          type: editData.period_type,
-                          dates: editData.period_date ? [editData.period_date] : []
-                        });
-                      }
-                    }
-
-                    const currentTypeObj = availablePeriodTypes.find((pt) => pt.type === periodType);
-                    let availableDates = [];
-
-                    // 1. Check if the selected job already has a frequency defined from its Other Data
-                    const rawJobType = selectedJob?.raw_job?.period_type;
-                    const isJobFrequencyLocked = Boolean(
-                      rawJobType && serviceAllowedTypes.some(at => at.toLowerCase() === rawJobType.toLowerCase())
-                    );
-                    // Check if the selected job has a pre-filled period date from its Other Data
-                    const isJobDateFixed = Boolean(selectedJob?.raw_job?.period_date && isJobFrequencyLocked);
-
-                    if (isJobDateFixed && periodType === selectedJob.raw_job.period_type) {
-                      availableDates = [selectedJob.raw_job.period_date];
-                    } else if (currentTypeObj && Array.isArray(currentTypeObj.dates) && currentTypeObj.dates.length > 0) {
-                      availableDates = [...currentTypeObj.dates];
-                    }
-
-                    // 2. In Edit mode, ensure editData period_date is in availableDates
-                    if (editData?.period_date && !availableDates.includes(editData.period_date)) {
-                      availableDates.unshift(editData.period_date);
-                    }
-
-                    const hasJobPeriods = availablePeriodTypes.length > 0;
-                    const ptLower = (periodType || "").toLowerCase().trim();
-
-                    // Years list: 2026, 2025, 2024, 2023, 2022, 2021
-                    const yearsList = Array.from({ length: 6 }, (_, i) => String(new Date().getFullYear() - i));
-                    const monthsList = [
-                      "January", "February", "March", "April", "May", "June",
-                      "July", "August", "September", "October", "November", "December"
-                    ];
-                    const weeksList = ["Week 1", "Week 2", "Week 3", "Week 4"];
-                    const fortnightsList = ["1st Half", "2nd Half"];
-                    const quartersList = ["Q1", "Q2", "Q3", "Q4"];
-                    const taxYearsList = [
-                      "2018/19", "2019/20", "2020/21", "2021/22", "2022/23",
-                      "2023/24", "2024/25", "2025/26", "2026/27", "2027/28"
-                    ];
-                    const yearEndsList = (() => {
-                      const list = [];
-                      const curY = new Date().getFullYear();
-                      for (let y = curY + 1; y >= curY - 5; y--) {
-                        list.push(`31/03/${y}`);
-                        list.push(`30/04/${y}`);
-                        list.push(`31/05/${y}`);
-                        list.push(`31/12/${y}`);
-                      }
-                      return list;
-                    })();
-
-                    const isAnyJobSelected =
-                      (Array.isArray(selectedJob) ? selectedJob.length > 0 : Boolean(selectedJob?.value)) ||
-                      (Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob.length > 0 : Boolean(selectedIncompleteJob?.value));
-
-                    return (
-                      <div className="mb-4">
-                        <div className="row g-4 align-items-end">
-                          {/* 1. Billing Period Dropdown (Locked if Job has a frequency defined) */}
-                          <div className={ptLower === "weekly" || ptLower === "week" || ptLower === "fortnightly" || ptLower === "fortnight" ? "col-lg-3 col-md-6" : "col-lg-6 col-md-6"}>
-                            <div className="d-flex align-items-center justify-content-between mb-1">
-                              <label className="form-label text-muted small mb-0 fw-medium">
-                                Billing Period
-                              </label>
-                              {isJobFrequencyLocked && (
-                                <span className="badge bg-light text-muted border" style={{ fontSize: "10.5px" }}>
-                                  Frequency from Job
-                                </span>
-                              )}
-                            </div>
-                            <select
-                              className={`form-select shadow-sm rounded-pill ${isJobFrequencyLocked ? "bg-light text-dark fw-medium" : ""}`}
-                              disabled={!isServiceSelected || !isAnyJobSelected || isJobFrequencyLocked}
-                              value={periodType || ""}
-                              onChange={(e) => {
-                                const newType = e.target.value;
-                                setPeriodType(newType);
-                              }}
-                            >
-                              {!isServiceSelected ? (
-                                <option value="">Please select a service first</option>
-                              ) : !isAnyJobSelected ? (
-                                <option value="">Please select a job first</option>
-                              ) : !hasJobPeriods ? (
-                                <option value="">No Billing Period Found</option>
-                              ) : (
-                                <>
-                                  {!isJobFrequencyLocked && <option value="">-- Select Billing Period --</option>}
-                                  {availablePeriodTypes.map((pt) => (
-                                    <option key={pt.type} value={pt.type}>
-                                      {pt.type}
-                                    </option>
-                                  ))}
-                                </>
-                              )}
-                            </select>
-                          </div>
-
-                          {/* 2. Dynamic Period Inputs matching Create/Edit Job Other Data */}
-
-                          {/* CASE A: Fixed Period Date from Job */}
-                          {isJobDateFixed ? (
-                            <div className="col-lg-6 col-md-6">
-                              <div className="d-flex align-items-center justify-content-between mb-1">
-                                <label className="form-label text-muted small mb-0 fw-medium">
-                                  Period Date
-                                </label>
-                                <span className="badge bg-light text-muted border" style={{ fontSize: "10.5px" }}>
-                                  Auto-filled from Job
-                                </span>
-                              </div>
-                              <input
-                                type="text"
-                                className="form-control shadow-sm rounded-pill bg-light text-dark fw-medium"
-                                disabled={true}
-                                value={periodDate || ""}
-                              />
-                            </div>
-                          ) : (
-                            /* CASE B: When Date was NOT filled in Job, render exact Job-like sub-input dropdowns */
-                            <>
-                              {/* WEEKLY: Year, Month, Week (matching Job Weekly fields) */}
-                              {(ptLower === "weekly" || ptLower === "week") && (
-                                <>
-                                  <div className="col-lg-3 col-md-6">
-                                    <label className="form-label text-muted small mb-1 fw-medium">Year</label>
-                                    <select
-                                      className="form-select shadow-sm rounded-pill"
-                                      disabled={!isServiceSelected || !selectedJob}
-                                      value={subYear}
-                                      onChange={(e) => setSubYear(e.target.value)}
-                                    >
-                                      {yearsList.map((y) => (
-                                        <option key={y} value={y}>{y}</option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                  <div className="col-lg-3 col-md-6">
-                                    <label className="form-label text-muted small mb-1 fw-medium">Month</label>
-                                    <select
-                                      className="form-select shadow-sm rounded-pill"
-                                      disabled={!isServiceSelected || !selectedJob}
-                                      value={subMonth}
-                                      onChange={(e) => setSubMonth(e.target.value)}
-                                    >
-                                      {monthsList.map((m) => (
-                                        <option key={m} value={m}>{m}</option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                  <div className="col-lg-3 col-md-6">
-                                    <label className="form-label text-muted small mb-1 fw-medium">Week</label>
-                                    <select
-                                      className="form-select shadow-sm rounded-pill"
-                                      disabled={!isServiceSelected || !selectedJob}
-                                      value={subWeek}
-                                      onChange={(e) => setSubWeek(e.target.value)}
-                                    >
-                                      {weeksList.map((w) => (
-                                        <option key={w} value={w}>{w}</option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                </>
-                              )}
-
-                              {/* FORTNIGHTLY: Year, Month, Fortnight */}
-                              {(ptLower === "fortnightly" || ptLower === "fortnight") && (
-                                <>
-                                  <div className="col-lg-3 col-md-6">
-                                    <label className="form-label text-muted small mb-1 fw-medium">Year</label>
-                                    <select
-                                      className="form-select shadow-sm rounded-pill"
-                                      disabled={!isServiceSelected || !selectedJob}
-                                      value={subYear}
-                                      onChange={(e) => setSubYear(e.target.value)}
-                                    >
-                                      {yearsList.map((y) => (
-                                        <option key={y} value={y}>{y}</option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                  <div className="col-lg-3 col-md-6">
-                                    <label className="form-label text-muted small mb-1 fw-medium">Month</label>
-                                    <select
-                                      className="form-select shadow-sm rounded-pill"
-                                      disabled={!isServiceSelected || !selectedJob}
-                                      value={subMonth}
-                                      onChange={(e) => setSubMonth(e.target.value)}
-                                    >
-                                      {monthsList.map((m) => (
-                                        <option key={m} value={m}>{m}</option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                  <div className="col-lg-3 col-md-6">
-                                    <label className="form-label text-muted small mb-1 fw-medium">Fortnight</label>
-                                    <select
-                                      className="form-select shadow-sm rounded-pill"
-                                      disabled={!isServiceSelected || !selectedJob}
-                                      value={subFortnight}
-                                      onChange={(e) => setSubFortnight(e.target.value)}
-                                    >
-                                      {fortnightsList.map((f) => (
-                                        <option key={f} value={f}>{f}</option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                </>
-                              )}
-
-                              {/* MONTHLY: Year, Month */}
-                              {(ptLower === "monthly" || ptLower === "month") && (
-                                <>
-                                  <div className="col-lg-3 col-md-6">
-                                    <label className="form-label text-muted small mb-1 fw-medium">Year</label>
-                                    <select
-                                      className="form-select shadow-sm rounded-pill"
-                                      disabled={!isServiceSelected || !selectedJob}
-                                      value={subYear}
-                                      onChange={(e) => setSubYear(e.target.value)}
-                                    >
-                                      {yearsList.map((y) => (
-                                        <option key={y} value={y}>{y}</option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                  <div className="col-lg-3 col-md-6">
-                                    <label className="form-label text-muted small mb-1 fw-medium">Month</label>
-                                    <select
-                                      className="form-select shadow-sm rounded-pill"
-                                      disabled={!isServiceSelected || !selectedJob}
-                                      value={subMonth}
-                                      onChange={(e) => setSubMonth(e.target.value)}
-                                    >
-                                      {monthsList.map((m) => (
-                                        <option key={m} value={m}>{m}</option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                </>
-                              )}
-
-                              {/* QUARTERLY: Year, Quarter */}
-                              {(ptLower === "quarterly" || ptLower === "quarter") && (
-                                <>
-                                  <div className="col-lg-3 col-md-6">
-                                    <label className="form-label text-muted small mb-1 fw-medium">Year</label>
-                                    <select
-                                      className="form-select shadow-sm rounded-pill"
-                                      disabled={!isServiceSelected || !selectedJob}
-                                      value={subYear}
-                                      onChange={(e) => setSubYear(e.target.value)}
-                                    >
-                                      {yearsList.map((y) => (
-                                        <option key={y} value={y}>{y}</option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                  <div className="col-lg-3 col-md-6">
-                                    <label className="form-label text-muted small mb-1 fw-medium">Quarter</label>
-                                    <select
-                                      className="form-select shadow-sm rounded-pill"
-                                      disabled={!isServiceSelected || !selectedJob}
-                                      value={subQuarter}
-                                      onChange={(e) => setSubQuarter(e.target.value)}
-                                    >
-                                      {quartersList.map((q) => (
-                                        <option key={q} value={q}>{q}</option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                </>
-                              )}
-
-                              {/* YEARLY: Year */}
-                              {(ptLower === "yearly" || ptLower === "year") && (
-                                <div className="col-lg-6 col-md-6">
-                                  <label className="form-label text-muted small mb-1 fw-medium">Year</label>
-                                  <select
-                                    className="form-select shadow-sm rounded-pill"
-                                    disabled={!isServiceSelected || !selectedJob}
-                                    value={subYear}
-                                    onChange={(e) => setSubYear(e.target.value)}
-                                  >
-                                    {yearsList.map((y) => (
-                                      <option key={y} value={y}>{y}</option>
-                                    ))}
-                                  </select>
-                                </div>
-                              )}
-
-                              {/* TAX YEAR: Tax Year dropdown */}
-                              {ptLower === "tax year" && (
-                                <div className="col-lg-6 col-md-6">
-                                  <label className="form-label text-muted small mb-1 fw-medium">Tax Year</label>
-                                  <select
-                                    className="form-select shadow-sm rounded-pill"
-                                    disabled={!isServiceSelected || !selectedJob}
-                                    value={subTaxYear}
-                                    onChange={(e) => setSubTaxYear(e.target.value)}
-                                  >
-                                    {taxYearsList.map((ty) => (
-                                      <option key={ty} value={ty}>{ty}</option>
-                                    ))}
-                                  </select>
-                                </div>
-                              )}
-
-                              {/* YEAR END: Year End dropdown */}
-                              {(ptLower === "year end" || ptLower === "year ending") && (
-                                <div className="col-lg-6 col-md-6">
-                                  <label className="form-label text-muted small mb-1 fw-medium">Year End</label>
-                                  <select
-                                    className="form-select shadow-sm rounded-pill"
-                                    disabled={!isServiceSelected || !selectedJob}
-                                    value={subYearEndDate}
-                                    onChange={(e) => setSubYearEndDate(e.target.value)}
-                                  >
-                                    {yearEndsList.map((ye) => (
-                                      <option key={ye} value={ye}>{ye}</option>
-                                    ))}
-                                  </select>
-                                </div>
-                              )}
-
-                              {/* DAILY: Date Calendar Picker */}
-                              {(ptLower === "daily" || ptLower === "day") && (
-                                <div className="col-lg-6 col-md-6">
-                                  <label className="form-label text-muted small mb-1 fw-medium">Select Date</label>
-                                  <input
-                                    type="date"
-                                    className="form-control shadow-sm rounded-pill"
-                                    disabled={!isServiceSelected || !selectedJob}
-                                    onKeyDown={(e) => e.preventDefault()}
-                                    onClick={(e) => !e.target.disabled && e.target.showPicker && e.target.showPicker()}
-                                    value={
-                                      subDailyDate && /^\d{2}\/\d{2}\/\d{4}$/.test(subDailyDate)
-                                        ? `${subDailyDate.split('/')[2]}-${subDailyDate.split('/')[1]}-${subDailyDate.split('/')[0]}`
-                                        : (subDailyDate && /^\d{4}-\d{2}-\d{2}$/.test(subDailyDate) ? subDailyDate : "")
-                                    }
-                                    onChange={(e) => {
-                                      const val = e.target.value;
-                                      if (val && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
-                                        const parts = val.split('-');
-                                        const formatted = `${parts[2]}/${parts[1]}/${parts[0]}`;
-                                        setSubDailyDate(formatted);
-                                      } else {
-                                        setSubDailyDate("");
-                                      }
-                                    }}
-                                  />
-                                </div>
-                              )}
-
-                              {/* OTHER: From Date & To Date Calendar Pickers (matching Job Other fields) */}
-                              {ptLower === "other" && (
-                                <>
-                                  <div className="col-lg-3 col-md-6">
-                                    <label className="form-label text-muted small mb-1 fw-medium">From Date</label>
-                                    <input
-                                      type="date"
-                                      className="form-control shadow-sm rounded-pill"
-                                      disabled={!isServiceSelected || !selectedJob}
-                                      onKeyDown={(e) => e.preventDefault()}
-                                      onClick={(e) => !e.target.disabled && e.target.showPicker && e.target.showPicker()}
-                                      value={
-                                        subOtherFromDate && /^\d{2}\/\d{2}\/\d{4}$/.test(subOtherFromDate)
-                                          ? `${subOtherFromDate.split('/')[2]}-${subOtherFromDate.split('/')[1]}-${subOtherFromDate.split('/')[0]}`
-                                          : (subOtherFromDate && /^\d{4}-\d{2}-\d{2}$/.test(subOtherFromDate) ? subOtherFromDate : "")
-                                      }
-                                      onChange={(e) => {
-                                        const val = e.target.value;
-                                        if (val && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
-                                          const parts = val.split('-');
-                                          const formatted = `${parts[2]}/${parts[1]}/${parts[0]}`;
-                                          setSubOtherFromDate(formatted);
-                                        } else {
-                                          setSubOtherFromDate("");
-                                        }
-                                      }}
-                                    />
-                                  </div>
-                                  <div className="col-lg-3 col-md-6">
-                                    <label className="form-label text-muted small mb-1 fw-medium">To Date</label>
-                                    <input
-                                      type="date"
-                                      className="form-control shadow-sm rounded-pill"
-                                      disabled={!isServiceSelected || !selectedJob}
-                                      onKeyDown={(e) => e.preventDefault()}
-                                      onClick={(e) => !e.target.disabled && e.target.showPicker && e.target.showPicker()}
-                                      value={
-                                        subOtherToDate && /^\d{2}\/\d{2}\/\d{4}$/.test(subOtherToDate)
-                                          ? `${subOtherToDate.split('/')[2]}-${subOtherToDate.split('/')[1]}-${subOtherToDate.split('/')[0]}`
-                                          : (subOtherToDate && /^\d{4}-\d{2}-\d{2}$/.test(subOtherToDate) ? subOtherToDate : "")
-                                      }
-                                      onChange={(e) => {
-                                        const val = e.target.value;
-                                        if (val && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
-                                          const parts = val.split('-');
-                                          const formatted = `${parts[2]}/${parts[1]}/${parts[0]}`;
-                                          setSubOtherToDate(formatted);
-                                        } else {
-                                          setSubOtherToDate("");
-                                        }
-                                      }}
-                                    />
-                                  </div>
-                                </>
-                              )}
-
-                              {/* CASE C: No Period Type selected yet */}
-                              {!periodType && (
-                                <div className="col-lg-6 col-md-6">
-                                  <label className="form-label text-muted small mb-1 fw-medium">Period Date</label>
-                                  <input
-                                    type="text"
-                                    className="form-control shadow-sm rounded-pill bg-light"
-                                    placeholder="Please select Billing Period first..."
-                                    disabled={true}
-                                    value=""
-                                  />
-                                </div>
-                              )}
-
-                              {/* DEFAULT / FALLBACK */}
-                              {periodType &&
-                                ptLower !== "weekly" && ptLower !== "week" &&
-                                ptLower !== "monthly" && ptLower !== "month" &&
-                                ptLower !== "fortnightly" && ptLower !== "fortnight" &&
-                                ptLower !== "quarterly" && ptLower !== "quarter" &&
-                                ptLower !== "yearly" && ptLower !== "year" &&
-                                ptLower !== "tax year" &&
-                                ptLower !== "year end" && ptLower !== "year ending" &&
-                                ptLower !== "daily" && ptLower !== "day" &&
-                                ptLower !== "other" && (
-                                <div className="col-lg-6 col-md-6">
-                                  <label className="form-label text-muted small mb-1 fw-medium">Period Date</label>
-                                  <input
-                                    type="text"
-                                    className="form-control shadow-sm rounded-pill"
-                                    placeholder="Enter period date..."
-                                    disabled={!isServiceSelected || !selectedJob}
-                                    value={periodDate || ""}
-                                    onChange={(e) => {
-                                      setPeriodDate(e.target.value);
-                                      setRawDateValue(e.target.value);
-                                    }}
-                                  />
-                                </div>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })()}
-
-                  {/* Selected Jobs Summary Table */}
-                  {(() => {
-                    const completedRows = (Array.isArray(selectedJob) ? selectedJob : selectedJob ? [selectedJob] : []).map((j) => ({ ...j, _isIncomplete: false }));
-                    const incompleteRows = (Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob : selectedIncompleteJob ? [selectedIncompleteJob] : []).map((j) => ({ ...j, _isIncomplete: true }));
-                    const allSelectedJobs = [...completedRows, ...incompleteRows];
-                    if (allSelectedJobs.length === 0) return null;
-
-                    const tableData = allSelectedJobs.map((j, idx) => {
+                    const tableData = tableJobs.map((j, idx) => {
                       const r = j.raw_job || {};
-                      const hours = j.budgeted_hours ?? r.total_hours ?? r.budgeted_hours ?? "-";
+                      const hours = j.budgeted_hours ?? r.budgeted_hours ?? r.total_hours ?? "-";
                       const statusLabel = r.status_name || (j._isIncomplete ? "Incomplete" : "Completed");
                       return {
                         id: `${j.value}-${j._isIncomplete ? "inc" : "cmp"}-${idx}`,
@@ -3257,66 +2637,202 @@ export const SubmitBilling = () => {
                         service_name: r.service_name || "-",
                         job_id_label: r.job_code_id || j.label || "-",
                         hours,
-                        billing_period: periodType || "-",
-                        period_date: periodDate || "-",
+                        billing_period: r.period_type || "-",
+                        period_date: r.period_date || "-",
                         status_label: statusLabel,
+                        existing_billing_status: r.existing_billing_status || null,
+                        existing_billing_id: r.existing_billing_id || null,
                       };
                     });
 
-                    const handleBudgetedHoursChange = (jobValue, isIncomplete, newHours) => {
-                      if (isIncomplete) {
-                        setSelectedIncompleteJob((prev) =>
-                          (Array.isArray(prev) ? prev : []).map((item) =>
-                            item.value === jobValue ? { ...item, budgeted_hours: newHours } : item
-                          )
-                        );
+                    const pageStartIndex = (jobTablePage - 1) * jobTableRowsPerPage;
+                    const pageRows = tableData.slice(pageStartIndex, pageStartIndex + jobTableRowsPerPage);
+
+                    const pageSelectableIds = pageRows
+                      .filter((row) => {
+                        if (!row.existing_billing_status) return true;
+                        const isSameAsEditing =
+                          (editSubmissionId &&
+                            row.existing_billing_id &&
+                            Number(row.existing_billing_id) === Number(editSubmissionId)) ||
+                          (editData?.job_id && Number(editData.job_id) === Number(row.job_value));
+                        return isSameAsEditing;
+                      })
+                      .map((r) => r.job_value);
+
+                    const isAllSelected =
+                      pageSelectableIds.length > 0 &&
+                      pageSelectableIds.every((id) => checkedJobIds.includes(id));
+
+                    const handleToggleAll = (checked) => {
+                      if (checked) {
+                        setCheckedJobIds((prev) => Array.from(new Set([...prev, ...pageSelectableIds])));
                       } else {
-                        setSelectedJob((prev) =>
-                          (Array.isArray(prev) ? prev : []).map((item) =>
-                            item.value === jobValue ? { ...item, budgeted_hours: newHours } : item
-                          )
-                        );
+                        setCheckedJobIds((prev) => prev.filter((id) => !pageSelectableIds.includes(id)));
                       }
                     };
 
+                    const handleToggleRow = (row) => {
+                      if (row.existing_billing_status) {
+                        const isSameAsEditing =
+                          (editSubmissionId &&
+                            row.existing_billing_id &&
+                            Number(row.existing_billing_id) === Number(editSubmissionId)) ||
+                          (editData?.job_id && Number(editData.job_id) === Number(row.job_value));
+                        if (!isSameAsEditing) {
+                          sweatalert.fire({
+                            icon: "warning",
+                            title: "Billing Already Exists!",
+                            html: `A billing submission for this job has already been created.<br/><br/><b>Status:</b> <span class="fw-semibold text-dark">${row.existing_billing_status}</span><br/><br/>You cannot submit a duplicate bill for this job.`,
+                            confirmButtonText: "Okay",
+                            confirmButtonColor: "#0070ba",
+                          });
+                          return;
+                        }
+                      }
+                      setCheckedJobIds((prev) =>
+                        prev.includes(row.job_value)
+                          ? prev.filter((id) => id !== row.job_value)
+                          : [...prev, row.job_value]
+                      );
+                    };
+
+                    const handleBudgetedHoursChange = (jobValue, newHours) => {
+                      setTableJobs((prev) =>
+                        prev.map((item) =>
+                          item.value === jobValue
+                            ? {
+                                ...item,
+                                budgeted_hours: newHours,
+                                raw_job: item.raw_job
+                                  ? { ...item.raw_job, budgeted_hours: newHours, total_hours: newHours }
+                                  : item.raw_job,
+                              }
+                            : item
+                        )
+                      );
+                    };
+
+                    const handleRemoveJob = (jobValue) => {
+                      setTableJobs((prev) => prev.filter((item) => item.value !== jobValue));
+                      setCheckedJobIds((prev) => prev.filter((id) => id !== jobValue));
+                    };
+
                     const summaryColumns = [
-                      { name: "Client Name", selector: (row) => row.client_name, sortable: true, minWidth: "200px", wrap: true },
-                      { name: "Service", selector: (row) => row.service_name, sortable: true, minWidth: "150px", wrap: true },
-                      { name: "Job ID", selector: (row) => row.job_id_label, sortable: true, minWidth: "210px", wrap: true },
+                      {
+                        name: (
+                          <input
+                            type="checkbox"
+                            className="form-check-input"
+                            checked={isAllSelected}
+                            onChange={(e) => handleToggleAll(e.target.checked)}
+                            title="Select All"
+                          />
+                        ),
+                        width: "50px",
+                        sortable: false,
+                        cell: (row) => (
+                          <input
+                            type="checkbox"
+                            className="form-check-input"
+                            checked={checkedJobIds.includes(row.job_value)}
+                            onChange={() => handleToggleRow(row)}
+                          />
+                        ),
+                      },
+                      { name: "Client Name", selector: (row) => row.client_name, sortable: true, minWidth: "180px", wrap: true },
+                      { name: "Job ID", selector: (row) => row.job_id_label, sortable: true, minWidth: "200px", wrap: true },
+                      { name: "Service", selector: (row) => row.service_name, sortable: true, minWidth: "140px", wrap: true },
                       {
                         name: "Budgeted Hours",
                         selector: (row) => row.hours,
                         sortable: true,
-                        minWidth: editSubmissionId ? "140px" : "120px",
-                        cell: (row) =>
-                          editSubmissionId ? (
-                            <input
-                              type="text"
-                              className="form-control form-control-sm"
-                              style={{ width: "95px" }}
-                              value={row.hours === "-" ? "" : row.hours}
-                              onChange={(e) =>
-                                handleBudgetedHoursChange(row.job_value, row._isIncomplete, e.target.value)
-                              }
-                            />
-                          ) : (
-                            <span>{row.hours}</span>
-                          ),
+                        minWidth: editSubmissionId ? "175px" : "120px",
+                        cell: (row) => {
+                          if (!editSubmissionId) return <span>{row.hours}</span>;
+                          const raw =
+                            row.hours !== undefined && row.hours !== null && row.hours !== "-"
+                              ? String(row.hours)
+                              : "00:00";
+                          const parts = raw.split(":");
+                          const hrs = (parts[0] ?? "").replace(/\D/g, "").slice(0, 3);
+                          const mins = (parts[1] ?? "").replace(/\D/g, "").slice(0, 2);
+                          const updateHM = (newH, newM) => {
+                            const hVal = newH.replace(/\D/g, "").slice(0, 3);
+                            let mVal = newM.replace(/\D/g, "").slice(0, 2);
+                            if (Number(mVal) > 59) mVal = "59";
+                            handleBudgetedHoursChange(row.job_value, `${hVal}:${mVal}`);
+                          };
+                          const handleBlurHM = () => {
+                            const hVal = hrs || "00";
+                            const mVal = (mins || "00").padStart(2, "0");
+                            handleBudgetedHoursChange(row.job_value, `${hVal}:${mVal}`);
+                          };
+                          return (
+                            <div className="d-flex align-items-center gap-1">
+                              <div className="input-group input-group-sm" style={{ width: "74px" }}>
+                                <input
+                                  type="text"
+                                  className="form-control text-center px-1"
+                                  value={hrs}
+                                  onChange={(e) => updateHM(e.target.value, mins)}
+                                  onBlur={handleBlurHM}
+                                  placeholder="00"
+                                />
+                                <span className="input-group-text px-1 fw-semibold" style={{ fontSize: "11px" }}>H</span>
+                              </div>
+                              <div className="input-group input-group-sm" style={{ width: "74px" }}>
+                                <input
+                                  type="text"
+                                  className="form-control text-center px-1"
+                                  value={mins}
+                                  onChange={(e) => updateHM(hrs, e.target.value)}
+                                  onBlur={handleBlurHM}
+                                  placeholder="00"
+                                />
+                                <span className="input-group-text px-1 fw-semibold" style={{ fontSize: "11px" }}>M</span>
+                              </div>
+                            </div>
+                          );
+                        },
                       },
-                      { name: "Billing Period", selector: (row) => row.billing_period, sortable: true, minWidth: "130px", wrap: true },
+                      { name: "Billing Period", selector: (row) => row.billing_period, sortable: true, minWidth: "120px", wrap: true },
                       { name: "Period Date", selector: (row) => row.period_date, sortable: true, minWidth: "140px", wrap: true },
-                      { name: "Status", selector: (row) => row.status_label, sortable: true, minWidth: "170px", wrap: true },
+                      { name: "Status", selector: (row) => row.status_label, sortable: true, minWidth: "160px", wrap: true },
+                      {
+                        name: "Action",
+                        width: "90px",
+                        sortable: false,
+                        cell: (row) => (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-danger d-flex align-items-center justify-content-center p-1"
+                            onClick={() => handleRemoveJob(row.job_value)}
+                            title="Remove job from table"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        ),
+                      },
                     ];
 
                     return (
-                      <div className="mt-4">
+                      <div className="mt-2">
                         <BillingDatatable
-                          title="Selected Jobs Summary"
+                          title={`Customer Jobs (${checkedJobIds.length} selected)`}
                           columns={summaryColumns}
                           data={tableData}
-                          showExportButtons={false}
+                          filter={false}
+                          pagination={true}
+                          showExportButtons={true}
+                          exportFileName="Customer_Jobs_Billing"
                           dense={true}
                           includeSno={true}
+                          onPaginationChange={(page, perPage) => {
+                            setJobTablePage(page);
+                            setJobTableRowsPerPage(perPage);
+                          }}
+                          noDataText={loadingJobs ? "Loading jobs..." : "No completed jobs found for this customer"}
                         />
                       </div>
                     );

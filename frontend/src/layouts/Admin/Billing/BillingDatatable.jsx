@@ -24,6 +24,7 @@ const BillingDatatable = ({
   includeSno = true,
   defaultRowsPerPage = 10,
   expandJobsOnExport = false,
+  onPaginationChange = null,
 }) => {
   const noDataImage = "/assets/images/No-data-amico.png";
   const tableContainerRef = useRef(null);
@@ -463,9 +464,7 @@ const BillingDatatable = ({
             {title && (
               <h6 className="billing-table-title">
                 {title}{" "}
-                <span className="billing-table-count">
-                  {countDisplay} {countDisplay === 1 ? "Row" : "Rows"}
-                </span>
+              
               </h6>
             )}
           </div>
@@ -554,10 +553,14 @@ const BillingDatatable = ({
                   </select>
                 </div>
               )}
-              onChangePage={(page) => setCurrentPage(page)}
+              onChangePage={(page) => {
+                setCurrentPage(page);
+                if (onPaginationChange) onPaginationChange(page, rowsPerPage);
+              }}
               onChangeRowsPerPage={(currentRowsPerPage) => {
                 setRowsPerPage(currentRowsPerPage);
                 setCurrentPage(1);
+                if (onPaginationChange) onPaginationChange(1, currentRowsPerPage);
               }}
               highlightOnHover
               dense={dense}

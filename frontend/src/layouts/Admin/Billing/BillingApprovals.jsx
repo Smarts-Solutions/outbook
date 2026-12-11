@@ -583,9 +583,17 @@ const BillingApprovals = () => {
       minWidth: "220px",
       wrap: true,
       cell: (row) => {
-        const list = Array.isArray(row.calc_json?.selected_clients) && row.calc_json.selected_clients.length > 0
+        const fromClients = Array.isArray(row.calc_json?.selected_clients)
           ? row.calc_json.selected_clients.map((c) => c.label).filter(Boolean)
-          : [row.client_name || `Client #${row.client_id}`];
+          : [];
+        const fromJobs = [
+          ...(Array.isArray(row.calc_json?.selected_jobs) ? row.calc_json.selected_jobs : []),
+          ...(Array.isArray(row.calc_json?.selected_incomplete_jobs) ? row.calc_json.selected_incomplete_jobs : []),
+        ]
+          .map((j) => j.client_name || j.raw_job?.client_name)
+          .filter(Boolean);
+        const list = Array.from(new Set([...fromClients, ...fromJobs]));
+        if (list.length === 0) list.push(row.client_name || `Client #${row.client_id}`);
         return (
           <div className="d-flex align-items-center gap-1 flex-wrap py-1" title={list.join(", ")}>
             <span className="text-break fw-medium text-dark">{list[0]}</span>
@@ -611,9 +619,17 @@ const BillingApprovals = () => {
       sortable: true,
       minWidth: "170px",
       cell: (row) => {
-        const list = Array.isArray(row.calc_json?.selected_services) && row.calc_json.selected_services.length > 0
+        const fromServices = Array.isArray(row.calc_json?.selected_services)
           ? row.calc_json.selected_services.map((s) => s.label).filter(Boolean)
-          : [row.service_name || "Service"];
+          : [];
+        const fromJobs = [
+          ...(Array.isArray(row.calc_json?.selected_jobs) ? row.calc_json.selected_jobs : []),
+          ...(Array.isArray(row.calc_json?.selected_incomplete_jobs) ? row.calc_json.selected_incomplete_jobs : []),
+        ]
+          .map((j) => j.service_name || j.raw_job?.service_name)
+          .filter(Boolean);
+        const list = Array.from(new Set([...fromServices, ...fromJobs]));
+        if (list.length === 0) list.push(row.service_name || "Service");
         return (
           <div className="d-flex align-items-center gap-1 flex-wrap py-1" title={list.join(", ")}>
             <span className="text-break">{list[0]}</span>

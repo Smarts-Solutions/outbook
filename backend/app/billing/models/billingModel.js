@@ -884,7 +884,30 @@ const attachMultiJobBillingStatus = async (dbPool, rows, customerId = null) => {
     }
 };
 
-const getJobsByCustomerOrClient = async (customerId, clientId = null, serviceId = null, StaffUserId = null, statusType = '6') => {
+const formatJobForBilling = (job) => {
+    const periodInfo = extractJobPeriodInfo(job);
+    return {
+        job_id: job.job_id,
+        customer_id: job.customer_id,
+        client_id: job.client_id,
+        client_name: job.client_name || '-',
+        service_id: job.service_id,
+        service_name: job.service_name || '-',
+        job_type_id: job.job_type_id,
+        job_type_name: job.job_type_name || '-',
+        job_code_id: job.job_code_id || '-',
+        total_hours: job.total_hours || null,
+        budgeted_hours: job.budgeted_hours || job.total_hours || null,
+        status_type: job.status_type,
+        status_name: job.status_name || '-',
+        existing_billing_id: job.existing_billing_id || null,
+        existing_billing_status: job.existing_billing_status || null,
+        period_type: periodInfo?.period_type || null,
+        period_date: periodInfo?.period_date || null,
+    };
+};
+
+const getJobsByCustomerOrClient = async (customerId, clientId = null, serviceId = null, StaffUserId = null, statusType = 'completed') => {
     try {
         if (!customerId && !clientId) return { status: true, data: [] };
 
@@ -981,6 +1004,8 @@ const getJobsByCustomerOrClient = async (customerId, clientId = null, serviceId 
                     const placeholders = statusType.map(() => '?').join(',');
                     query += ` AND j.status_type IN (${placeholders})`;
                     params.push(...statusType);
+                } else if (String(statusType).toLowerCase() === 'completed') {
+                    query += ` AND j.status_type IN ('6', '7', '17', '18', '19', '20')`;
                 } else if (String(statusType).toLowerCase() === 'not_completed') {
                     query += ` AND (j.status_type IS NULL OR j.status_type NOT IN ('6', '7', '17', '18', '19', '20'))`;
                 } else if (String(statusType).toLowerCase() !== 'all') {
@@ -993,15 +1018,7 @@ const getJobsByCustomerOrClient = async (customerId, clientId = null, serviceId 
 
             const [rows] = await pool.execute(query, params);
             const withBillingStatus = await attachMultiJobBillingStatus(pool, rows, customerId);
-            const enriched = withBillingStatus.map((job) => {
-                const periodInfo = extractJobPeriodInfo(job);
-                return {
-                    ...job,
-                    period_type: periodInfo?.period_type || null,
-                    period_date: periodInfo?.period_date || null,
-                    period_raw: periodInfo?.raw_value || null,
-                };
-            });
+            const enriched = withBillingStatus.map(formatJobForBilling);
             return { status: true, data: enriched };
         } else {
             // Other Staff roles: Filter jobs strictly visible to this staff via LineManager hierarchy and temporary assigned jobs table
@@ -1095,7 +1112,9 @@ const getJobsByCustomerOrClient = async (customerId, clientId = null, serviceId 
                         const placeholders = statusType.map(() => '?').join(',');
                         query += ` AND j.status_type IN (${placeholders})`;
                         params.push(...statusType);
-                    } else if (String(statusType).toLowerCase() === 'not_completed') {
+                    } else if (String(statusType).toLowerCase() === 'completed') {
+                    query += ` AND j.status_type IN ('6', '7', '17', '18', '19', '20')`;
+                } else if (String(statusType).toLowerCase() === 'not_completed') {
                     query += ` AND (j.status_type IS NULL OR j.status_type NOT IN ('6', '7', '17', '18', '19', '20'))`;
                 } else if (String(statusType).toLowerCase() !== 'all') {
                         query += ` AND j.status_type = ?`;
@@ -1107,15 +1126,7 @@ const getJobsByCustomerOrClient = async (customerId, clientId = null, serviceId 
 
                 const [rows] = await connection.execute(query, params);
                 const withBillingStatus = await attachMultiJobBillingStatus(connection, rows, customerId);
-                const enriched = withBillingStatus.map((job) => {
-                    const periodInfo = extractJobPeriodInfo(job);
-                    return {
-                        ...job,
-                        period_type: periodInfo?.period_type || null,
-                        period_date: periodInfo?.period_date || null,
-                        period_raw: periodInfo?.raw_value || null,
-                    };
-                });
+                const enriched = withBillingStatus.map(formatJobForBilling);
                 return { status: true, data: enriched };
             } finally {
                 connection.release();
