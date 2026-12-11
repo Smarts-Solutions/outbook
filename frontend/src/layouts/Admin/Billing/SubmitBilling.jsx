@@ -854,7 +854,20 @@ export const SubmitBilling = () => {
           });
 
           setJobsList(formatted);
-          setTableJobs(mergedTable);
+          setTableJobs((prev) =>
+            mergedTable.map((item) => {
+              const existing = prev.find((p) => Number(p.value) === Number(item.value));
+              return existing && existing.budgeted_hours
+                ? {
+                    ...item,
+                    budgeted_hours: existing.budgeted_hours,
+                    raw_job: item.raw_job
+                      ? { ...item.raw_job, budgeted_hours: existing.budgeted_hours, total_hours: existing.budgeted_hours }
+                      : item.raw_job,
+                  }
+                : item;
+            })
+          );
           if (savedAll.length > 0) {
             setCheckedJobIds(savedAll.map((s) => s.value).filter(Boolean));
           } else if (editData?.job_id) {
