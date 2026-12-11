@@ -2092,11 +2092,11 @@ export const SubmitBilling = () => {
         grandTotal: netAmount,
         selected_clients: Array.isArray(selectedClient) ? selectedClient.map((c) => ({ value: c.value, label: c.label, client_id: c.client_id || c.value })) : [],
         selected_services: Array.isArray(selectedService) ? selectedService.map((s) => ({ value: s.value, label: s.label })) : [],
-        selected_jobs: (tableJobs.length > 0
+        selected_jobs: (tableJobs.length > 0 && checkedJobIds.length > 0
           ? tableJobs.filter((j) => checkedJobIds.some((id) => Number(id) === Number(j.value)) && !j._isIncomplete)
           : Array.isArray(selectedJob) ? selectedJob : []
         ).map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: j.budgeted_hours ?? j.raw_job?.budgeted_hours ?? j.raw_job?.total_hours ?? null, raw_job: j.raw_job || null })),
-        selected_incomplete_jobs: (tableJobs.length > 0
+        selected_incomplete_jobs: (tableJobs.length > 0 && checkedJobIds.length > 0
           ? tableJobs.filter((j) => checkedJobIds.some((id) => Number(id) === Number(j.value)) && j._isIncomplete)
           : Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob : []
         ).map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: j.budgeted_hours ?? j.raw_job?.budgeted_hours ?? j.raw_job?.total_hours ?? null, raw_job: j.raw_job || null })),
