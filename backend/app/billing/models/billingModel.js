@@ -1,8 +1,8 @@
 const pool = require('../../config/database');
 const { commonEmail } = require('../../utils/commonEmail');
-const { 
-    LineManageStaffIdHelperFunction, 
-    QueryRoleHelperFunction, 
+const {
+    LineManageStaffIdHelperFunction,
+    QueryRoleHelperFunction,
     buildAssignedJobsTempTable,
     SatffLogUpdateOperation
 } = require('../../utils/helper');
@@ -160,7 +160,7 @@ const getActiveCustomers = async (StaffUserId, search = '', page = null, limit =
         // Get Role & Permissions
         const rows = await QueryRoleHelperFunction(StaffUserId);
         const [RoleAccess] = await pool.execute(
-            'SELECT * FROM `role_permissions` WHERE role_id = ? AND permission_id = ?', 
+            'SELECT * FROM `role_permissions` WHERE role_id = ? AND permission_id = ?',
             [rows[0]?.role_id || 0, 33]
         );
 
@@ -310,17 +310,17 @@ const getCustomerEngagementDetails = async (customerId, staffUserId = null) => {
         const [rows] = await pool.execute(query, [customerId]);
 
         if (rows.length === 0) {
-            return { 
-                status: true, 
-                data: { 
-                    customer_id: customerId, 
+            return {
+                status: true,
+                data: {
+                    customer_id: customerId,
                     available_models: [],
                     account_manager: null
-                } 
+                }
             };
         }
 
-                const firstRow = rows[0];
+        const firstRow = rows[0];
         let lineManager = null;
 
         // 1. Priority: If staffUserId is provided, fetch their direct line manager from line_managers table
@@ -342,8 +342,8 @@ const getCustomerEngagementDetails = async (customerId, staffUserId = null) => {
             lineManager = (firstRow.staff_line_manager || firstRow.am_line_manager || '').trim() || null;
         }
 
-        const accountManager = firstRow.account_manager_firstname 
-            ? `${firstRow.account_manager_firstname} ${firstRow.account_manager_lastname || ''}`.trim() 
+        const accountManager = firstRow.account_manager_firstname
+            ? `${firstRow.account_manager_firstname} ${firstRow.account_manager_lastname || ''}`.trim()
             : null;
 
         const availableModels = [];
@@ -426,7 +426,7 @@ const getCustomerEngagementDetails = async (customerId, staffUserId = null) => {
                 customer_id: customerId,
                 trading_name: firstRow.trading_name,
                 line_manager: lineManager,
-                    account_manager: accountManager,
+                account_manager: accountManager,
                 available_models: availableModels
             }
         };
@@ -1113,10 +1113,10 @@ const getJobsByCustomerOrClient = async (customerId, clientId = null, serviceId 
                         query += ` AND j.status_type IN (${placeholders})`;
                         params.push(...statusType);
                     } else if (String(statusType).toLowerCase() === 'completed') {
-                    query += ` AND j.status_type IN ('6', '7', '17', '18', '19', '20')`;
-                } else if (String(statusType).toLowerCase() === 'not_completed') {
-                    query += ` AND (j.status_type IS NULL OR j.status_type NOT IN ('6', '7', '17', '18', '19', '20'))`;
-                } else if (String(statusType).toLowerCase() !== 'all') {
+                        query += ` AND j.status_type IN ('6', '7', '17', '18', '19', '20')`;
+                    } else if (String(statusType).toLowerCase() === 'not_completed') {
+                        query += ` AND (j.status_type IS NULL OR j.status_type NOT IN ('6', '7', '17', '18', '19', '20'))`;
+                    } else if (String(statusType).toLowerCase() !== 'all') {
                         query += ` AND j.status_type = ?`;
                         params.push(statusType);
                     }
@@ -2014,8 +2014,8 @@ const getSubmissionsForApprovals = async (staffUserId, status = null) => {
                 const isAssignedMgr = Number(r.manager_id) === Number(staffUserId);
                 const isAcctMgr = Number(r.account_manager_id) === Number(staffUserId);
                 const isUpperMgr = subordinateStaffIds.includes(Number(r.manager_id)) ||
-                                   subordinateStaffIds.includes(Number(r.submitted_by)) ||
-                                   subordinateStaffIds.includes(Number(r.account_manager_id));
+                    subordinateStaffIds.includes(Number(r.submitted_by)) ||
+                    subordinateStaffIds.includes(Number(r.account_manager_id));
 
                 if (isAdmin || isAssignedMgr || isAcctMgr || isUpperMgr) {
                     r.can_manage = 1;
@@ -2036,7 +2036,7 @@ const getSubmissionsForApprovals = async (staffUserId, status = null) => {
 const managerApproveSubmission = async (submissionId, managerUserId, ip = '') => {
     try {
         const isApproveAll = submissionId === 'all' || submissionId === 'ALL';
-        
+
         if (isApproveAll) {
             const roleRows = await QueryRoleHelperFunction(managerUserId);
             const role = (roleRows && roleRows.length > 0) ? String(roleRows[0].role_name || '').toUpperCase() : '';
