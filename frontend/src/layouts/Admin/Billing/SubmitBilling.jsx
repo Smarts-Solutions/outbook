@@ -722,7 +722,7 @@ export const SubmitBilling = () => {
             let parsedCalc = null;
             try {
               parsedCalc = typeof editData.calc_json === "string" ? JSON.parse(editData.calc_json) : editData.calc_json;
-            } catch (_) {}
+            } catch (_) { }
             const savedServices = Array.isArray(parsedCalc?.selected_services) ? parsedCalc.selected_services : [];
             if (savedServices.length > 0) {
               const savedIds = savedServices.map((sv) => Number(sv.value));
@@ -863,12 +863,12 @@ export const SubmitBilling = () => {
               const existing = prev.find((p) => Number(p.value) === Number(item.value));
               return existing && existing.budgeted_hours
                 ? {
-                    ...item,
-                    budgeted_hours: existing.budgeted_hours,
-                    raw_job: item.raw_job
-                      ? { ...item.raw_job, budgeted_hours: existing.budgeted_hours, total_hours: existing.budgeted_hours }
-                      : item.raw_job,
-                  }
+                  ...item,
+                  budgeted_hours: existing.budgeted_hours,
+                  raw_job: item.raw_job
+                    ? { ...item.raw_job, budgeted_hours: existing.budgeted_hours, total_hours: existing.budgeted_hours }
+                    : item.raw_job,
+                }
                 : item;
             })
           );
@@ -913,7 +913,7 @@ export const SubmitBilling = () => {
               if (Array.isArray(parsed?.selected_jobs)) {
                 parsedCalcJobs = parsed.selected_jobs;
               }
-            } catch (_) {}
+            } catch (_) { }
           }
 
           if (parsedCalcJobs.length > 0) {
@@ -2116,22 +2116,22 @@ export const SubmitBilling = () => {
               : [],
         selected_jobs: (tableJobs.length > 0 && checkedJobIds.length > 0
           ? tableJobs.filter((j) => {
-              const isChecked = checkedJobIds.some((id) => Number(id) === Number(j.value));
-              if (!isChecked || j._isIncomplete) return false;
-              if (filterServices.length === 0) return true;
-              const sId = String(j.service_id ?? j.raw_job?.service_id ?? "");
-              return filterServices.some((fs) => String(fs.value) === sId);
-            })
+            const isChecked = checkedJobIds.some((id) => Number(id) === Number(j.value));
+            if (!isChecked || j._isIncomplete) return false;
+            if (filterServices.length === 0) return true;
+            const sId = String(j.service_id ?? j.raw_job?.service_id ?? "");
+            return filterServices.some((fs) => String(fs.value) === sId);
+          })
           : Array.isArray(selectedJob) ? selectedJob : []
         ).map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: j.budgeted_hours ?? j.raw_job?.budgeted_hours ?? j.raw_job?.total_hours ?? null, raw_job: j.raw_job || null })),
         selected_incomplete_jobs: (tableJobs.length > 0 && checkedJobIds.length > 0
           ? tableJobs.filter((j) => {
-              const isChecked = checkedJobIds.some((id) => Number(id) === Number(j.value));
-              if (!isChecked || !j._isIncomplete) return false;
-              if (filterServices.length === 0) return true;
-              const sId = String(j.service_id ?? j.raw_job?.service_id ?? "");
-              return filterServices.some((fs) => String(fs.value) === sId);
-            })
+            const isChecked = checkedJobIds.some((id) => Number(id) === Number(j.value));
+            if (!isChecked || !j._isIncomplete) return false;
+            if (filterServices.length === 0) return true;
+            const sId = String(j.service_id ?? j.raw_job?.service_id ?? "");
+            return filterServices.some((fs) => String(fs.value) === sId);
+          })
           : Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob : []
         ).map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: j.budgeted_hours ?? j.raw_job?.budgeted_hours ?? j.raw_job?.total_hours ?? null, raw_job: j.raw_job || null })),
         billing_month: billingMonth || null,
@@ -2409,12 +2409,12 @@ export const SubmitBilling = () => {
                         onFocus={(e) => {
                           e.target.type = "month";
                           setTimeout(() => {
-                            try { e.target.showPicker?.(); } catch {}
+                            try { e.target.showPicker?.(); } catch { }
                           }, 0);
                         }}
                         onClick={(e) => {
                           e.target.type = "month";
-                          try { e.target.showPicker?.(); } catch {}
+                          try { e.target.showPicker?.(); } catch { }
                         }}
                         onBlur={(e) => {
                           if (!e.target.value) e.target.type = "text";
@@ -2744,9 +2744,9 @@ export const SubmitBilling = () => {
                     const filteredTableJobs =
                       selectedServiceIds.length > 0
                         ? tableJobs.filter((j) => {
-                            const sId = String(j.service_id ?? j.raw_job?.service_id ?? "");
-                            return selectedServiceIds.includes(sId);
-                          })
+                          const sId = String(j.service_id ?? j.raw_job?.service_id ?? "");
+                          return selectedServiceIds.includes(sId);
+                        })
                         : tableJobs;
 
                     const tableData = filteredTableJobs.map((j, idx) => {
@@ -2833,12 +2833,12 @@ export const SubmitBilling = () => {
                         prev.map((item) =>
                           item.value === jobValue
                             ? {
-                                ...item,
-                                budgeted_hours: newHours,
-                                raw_job: item.raw_job
-                                  ? { ...item.raw_job, budgeted_hours: newHours, total_hours: newHours }
-                                  : item.raw_job,
-                              }
+                              ...item,
+                              budgeted_hours: newHours,
+                              raw_job: item.raw_job
+                                ? { ...item.raw_job, budgeted_hours: newHours, total_hours: newHours }
+                                : item.raw_job,
+                            }
                             : item
                         )
                       );
@@ -2879,9 +2879,8 @@ export const SubmitBilling = () => {
                         name: "Budgeted Hours",
                         selector: (row) => row.hours,
                         sortable: true,
-                        minWidth: editSubmissionId ? "175px" : "120px",
+                        minWidth: "175px",
                         cell: (row) => {
-                          if (!editSubmissionId) return <span>{row.hours}</span>;
                           const raw =
                             row.hours !== undefined && row.hours !== null && row.hours !== "-"
                               ? String(row.hours)
@@ -3559,167 +3558,167 @@ export const SubmitBilling = () => {
 
                   {/* Revenue Split Section (Temporarily Commented Out) */}
                   {false && (
-                  <div className="card border mb-4">
-                    <div className="card-body p-3">
-                      <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                        <div>
-                          <h6 className="fw-bold text-dark mb-0">
-                            Revenue split — who worked on this?
-                          </h6>
-                          <small className="text-muted" style={{ fontSize: "12px" }}>
-                            Assigned staff (Reviewer, Allocated To, Allocated To Other) and staff who logged timesheet
-                          </small>
-                        </div>
-                       
-                      </div>
-
-                      <div className="row g-2 mb-2 text-muted small fw-medium">
-                        <div className="col-5">Contributor</div>
-                        <div className="col-3 text-center">% Share</div>
-                        <div className="col-3 text-center">Flat Amount (£)</div>
-                        <div className="col-1"></div>
-                      </div>
-
-                      {loadingContributors ? (
-                        <div className="py-2 text-center text-muted small">
-                          <span className="spinner-border spinner-border-sm me-2 text-info" role="status" />
-                          Checking assigned staff and timesheets for this customer, client & service...
-                        </div>
-                      ) : contributors.length === 0 ? (
-                        <div className="py-3 px-3 text-center bg-light rounded text-muted small border mb-2">
-                          <span className="fw-semibold text-secondary">No assigned staff or timesheet entries found</span> for this client & service.
-                        </div>
-                      ) : (
-                        contributors.map((c) => (
-                          <div key={c.id} className="row g-2 align-items-center mb-2">
-                            {/* Contributor Name (Fixed label, no focus, no click) */}
-                            <div className="col-5">
-                              <input
-                                type="text"
-                                className="form-control form-control-sm bg-light fw-medium text-dark"
-                                readOnly
-                                tabIndex={-1}
-                                style={{ pointerEvents: "none", userSelect: "none" }}
-                                value={c.name || "Staff"}
-                              />
-                            </div>
-
-                            {/* Percentage Share Input */}
-                            <div className="col-3">
-                              <div className="input-group input-group-sm">
-                                <input
-                                  type="number"
-                                  min="0"
-                                  max="100"
-                                  step="any"
-                                  onWheel={(e) => e.target.blur()}
-                                  className={`form-control form-control-sm text-end ${c.mode === "flat" ? "bg-light text-muted" : ""}`}
-                                  value={c.mode === "flat" ? (c.amount !== "" && netAmount > 0 ? String(parseFloat(((parseFloat(c.amount) / netAmount) * 100).toFixed(2))) : "") : c.pct}
-                                  placeholder="0"
-                                  disabled={c.mode === "flat"}
-                                  title={c.mode === "flat" ? "Calculated from Flat Amount. Clear Flat to enter %." : "Enter percentage share"}
-                                  onChange={(e) =>
-                                    handleContributorChange(c.id, "pct", e.target.value)
-                                  }
-                                />
-                                <span className="input-group-text py-0 px-2">%</span>
-                              </div>
-                            </div>
-
-                            {/* Flat Amount Input */}
-                            <div className="col-3">
-                              <div className="input-group input-group-sm">
-                                <span className="input-group-text py-0 px-2">£</span>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="any"
-                                  onWheel={(e) => e.target.blur()}
-                                  className={`form-control form-control-sm text-end ${c.mode === "pct" ? "bg-light text-muted" : ""}`}
-                                  value={c.mode === "pct" ? (c.pct !== "" && netAmount > 0 ? String(parseFloat(((netAmount * parseFloat(c.pct)) / 100).toFixed(2))) : "") : c.amount}
-                                  placeholder="0.00"
-                                  disabled={c.mode === "pct"}
-                                  title={c.mode === "pct" ? "Calculated from % Share. Clear % to enter Flat £." : "Enter flat amount in £"}
-                                  onChange={(e) =>
-                                    handleContributorChange(c.id, "amount", e.target.value)
-                                  }
-                                />
-                              </div>
-                            </div>
-
-                            {/* Remove Contributor Button */}
-                            <div className="col-1 text-center">
-                              {contributors.length > 1 && (
-                                <button
-                                  type="button"
-                                  className="btn btn-link text-danger p-0"
-                                  onClick={() => handleRemoveContributor(c.id)}
-                                >
-                                  <Trash2 size={16} />
-                                </button>
-                              )}
-                            </div>
+                    <div className="card border mb-4">
+                      <div className="card-body p-3">
+                        <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                          <div>
+                            <h6 className="fw-bold text-dark mb-0">
+                              Revenue split — who worked on this?
+                            </h6>
+                            <small className="text-muted" style={{ fontSize: "12px" }}>
+                              Assigned staff (Reviewer, Allocated To, Allocated To Other) and staff who logged timesheet
+                            </small>
                           </div>
-                        ))
-                      )}
 
-                      <div className="mt-2 d-flex justify-content-between align-items-center">
-                        {(contributors.length < timesheetStaffList.length) && (
-                          <button
-                            type="button"
-                            className="btn btn-outline-info btn-sm fw-semibold"
-                            onClick={handleAddContributor}
-                          >
-                            <Plus size={14} className="me-1" /> Add contributor
-                          </button>
+                        </div>
+
+                        <div className="row g-2 mb-2 text-muted small fw-medium">
+                          <div className="col-5">Contributor</div>
+                          <div className="col-3 text-center">% Share</div>
+                          <div className="col-3 text-center">Flat Amount (£)</div>
+                          <div className="col-1"></div>
+                        </div>
+
+                        {loadingContributors ? (
+                          <div className="py-2 text-center text-muted small">
+                            <span className="spinner-border spinner-border-sm me-2 text-info" role="status" />
+                            Checking assigned staff and timesheets for this customer, client & service...
+                          </div>
+                        ) : contributors.length === 0 ? (
+                          <div className="py-3 px-3 text-center bg-light rounded text-muted small border mb-2">
+                            <span className="fw-semibold text-secondary">No assigned staff or timesheet entries found</span> for this client & service.
+                          </div>
+                        ) : (
+                          contributors.map((c) => (
+                            <div key={c.id} className="row g-2 align-items-center mb-2">
+                              {/* Contributor Name (Fixed label, no focus, no click) */}
+                              <div className="col-5">
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm bg-light fw-medium text-dark"
+                                  readOnly
+                                  tabIndex={-1}
+                                  style={{ pointerEvents: "none", userSelect: "none" }}
+                                  value={c.name || "Staff"}
+                                />
+                              </div>
+
+                              {/* Percentage Share Input */}
+                              <div className="col-3">
+                                <div className="input-group input-group-sm">
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max="100"
+                                    step="any"
+                                    onWheel={(e) => e.target.blur()}
+                                    className={`form-control form-control-sm text-end ${c.mode === "flat" ? "bg-light text-muted" : ""}`}
+                                    value={c.mode === "flat" ? (c.amount !== "" && netAmount > 0 ? String(parseFloat(((parseFloat(c.amount) / netAmount) * 100).toFixed(2))) : "") : c.pct}
+                                    placeholder="0"
+                                    disabled={c.mode === "flat"}
+                                    title={c.mode === "flat" ? "Calculated from Flat Amount. Clear Flat to enter %." : "Enter percentage share"}
+                                    onChange={(e) =>
+                                      handleContributorChange(c.id, "pct", e.target.value)
+                                    }
+                                  />
+                                  <span className="input-group-text py-0 px-2">%</span>
+                                </div>
+                              </div>
+
+                              {/* Flat Amount Input */}
+                              <div className="col-3">
+                                <div className="input-group input-group-sm">
+                                  <span className="input-group-text py-0 px-2">£</span>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    onWheel={(e) => e.target.blur()}
+                                    className={`form-control form-control-sm text-end ${c.mode === "pct" ? "bg-light text-muted" : ""}`}
+                                    value={c.mode === "pct" ? (c.pct !== "" && netAmount > 0 ? String(parseFloat(((netAmount * parseFloat(c.pct)) / 100).toFixed(2))) : "") : c.amount}
+                                    placeholder="0.00"
+                                    disabled={c.mode === "pct"}
+                                    title={c.mode === "pct" ? "Calculated from % Share. Clear % to enter Flat £." : "Enter flat amount in £"}
+                                    onChange={(e) =>
+                                      handleContributorChange(c.id, "amount", e.target.value)
+                                    }
+                                  />
+                                </div>
+                              </div>
+
+                              {/* Remove Contributor Button */}
+                              <div className="col-1 text-center">
+                                {contributors.length > 1 && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-link text-danger p-0"
+                                    onClick={() => handleRemoveContributor(c.id)}
+                                  >
+                                    <Trash2 size={16} />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))
                         )}
 
-                        {/* Remaining / Over-allocated indicator */}
-                        {netAmount > 0 && (
-                          <span style={{ fontSize: "14px" }}>
-                            {totalAllocatedPct > 100 ? (
-                              <span className="text-danger fw-bold">
-                                ⚠ Over-allocated by: £{(totalAllocatedAmt - netAmount).toFixed(2)} ({(totalAllocatedPct - 100).toFixed(2)}%)
-                              </span>
-                            ) : (
-                              <span className="text-muted fw-medium">
-                                Remaining:{" "}
-                                <strong
-                                  style={{ fontSize: "15px" }}
-                                  className={isFullyAllocated ? "text-success" : "text-danger"}
-                                >
-                                  £{remainingAmt.toFixed(2)} ({remainingPct}%)
-                                </strong>
-                              </span>
-                            )}
+                        <div className="mt-2 d-flex justify-content-between align-items-center">
+                          {(contributors.length < timesheetStaffList.length) && (
+                            <button
+                              type="button"
+                              className="btn btn-outline-info btn-sm fw-semibold"
+                              onClick={handleAddContributor}
+                            >
+                              <Plus size={14} className="me-1" /> Add contributor
+                            </button>
+                          )}
+
+                          {/* Remaining / Over-allocated indicator */}
+                          {netAmount > 0 && (
+                            <span style={{ fontSize: "14px" }}>
+                              {totalAllocatedPct > 100 ? (
+                                <span className="text-danger fw-bold">
+                                  ⚠ Over-allocated by: £{(totalAllocatedAmt - netAmount).toFixed(2)} ({(totalAllocatedPct - 100).toFixed(2)}%)
+                                </span>
+                              ) : (
+                                <span className="text-muted fw-medium">
+                                  Remaining:{" "}
+                                  <strong
+                                    style={{ fontSize: "15px" }}
+                                    className={isFullyAllocated ? "text-success" : "text-danger"}
+                                  >
+                                    £{remainingAmt.toFixed(2)} ({remainingPct}%)
+                                  </strong>
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="mt-3 pt-2 border-top d-flex justify-content-between align-items-center">
+                          <span className="text-muted fw-semibold" style={{ fontSize: "14px" }}>
+                            Total Allocated:
                           </span>
+                          <span
+                            className={`fw-bold ${isFullyAllocated ? "text-success" : "text-danger"
+                              }`}
+                            style={{ fontSize: "15px" }}
+                          >
+                            £{totalAllocatedAmt.toFixed(2)} of £{netAmount.toFixed(2)} ({totalAllocatedPct}% {isFullyAllocated ? "✓" : totalAllocatedPct > 100 ? "⚠ Exceeds 100% — must be 100%" : "— must be 100%"})
+                          </span>
+                        </div>
+                        {totalAllocatedPct > 100 && (
+                          <div className="alert alert-danger py-1 px-2 mt-2 mb-0 small text-center fw-medium">
+                            Total allocation exceeds 100%. Please adjust percentages or flat amounts before submitting.
+                          </div>
+                        )}
+                        {totalAllocatedPct < 100 && netAmount > 0 && totalAllocatedPct > 0 && (
+                          <div className="alert alert-warning py-1 px-2 mt-2 mb-0 small text-center fw-medium">
+                            Revenue allocation incomplete ({totalAllocatedPct}% of 100%). Remaining {remainingPct}% (£{remainingAmt.toFixed(2)}) must be allocated.
+                          </div>
                         )}
                       </div>
-
-                      <div className="mt-3 pt-2 border-top d-flex justify-content-between align-items-center">
-                        <span className="text-muted fw-semibold" style={{ fontSize: "14px" }}>
-                          Total Allocated:
-                        </span>
-                        <span
-                          className={`fw-bold ${isFullyAllocated ? "text-success" : "text-danger"
-                            }`}
-                          style={{ fontSize: "15px" }}
-                        >
-                          £{totalAllocatedAmt.toFixed(2)} of £{netAmount.toFixed(2)} ({totalAllocatedPct}% {isFullyAllocated ? "✓" : totalAllocatedPct > 100 ? "⚠ Exceeds 100% — must be 100%" : "— must be 100%"})
-                        </span>
-                      </div>
-                      {totalAllocatedPct > 100 && (
-                        <div className="alert alert-danger py-1 px-2 mt-2 mb-0 small text-center fw-medium">
-                          Total allocation exceeds 100%. Please adjust percentages or flat amounts before submitting.
-                        </div>
-                      )}
-                      {totalAllocatedPct < 100 && netAmount > 0 && totalAllocatedPct > 0 && (
-                        <div className="alert alert-warning py-1 px-2 mt-2 mb-0 small text-center fw-medium">
-                          Revenue allocation incomplete ({totalAllocatedPct}% of 100%). Remaining {remainingPct}% (£{remainingAmt.toFixed(2)}) must be allocated.
-                        </div>
-                      )}
                     </div>
-                  </div>
                   )}
 
                   {/* Optional Remark Section (Matching Timesheet Style) */}
