@@ -590,7 +590,7 @@ const Sidebar = () => {
                       </Link>
                     </li>
 
-                    {role === "SUPERADMIN" && (
+                    {/* {role === "SUPERADMIN" && (
                       <li
                         className={
                           activeLink === "/admin/reports/trigger-test" ? "active" : ""
@@ -609,7 +609,7 @@ const Sidebar = () => {
                           <span>Trigger Reports Test</span>
                         </Link>
                       </li>
-                    )}
+                    )} */}
                   </ul>
                 </li>
 
