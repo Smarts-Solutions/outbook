@@ -253,6 +253,7 @@ export const SubmitBilling = () => {
 
   const [jobsList, setJobsList] = useState([]);
   const [tableJobs, setTableJobs] = useState([]);
+  const editedBudgetedHoursRef = useRef({});
   const [checkedJobIds, setCheckedJobIds] = useState([]);
   const [jobTablePage, setJobTablePage] = useState(1);
   const [jobTableRowsPerPage, setJobTableRowsPerPage] = useState(10);
@@ -2114,26 +2115,26 @@ export const SubmitBilling = () => {
             : Array.isArray(selectedService)
               ? selectedService.map((s) => ({ value: s.value, label: s.label }))
               : [],
-        selected_jobs: (tableJobs.length > 0 && checkedJobIds.length > 0
-          ? tableJobs.filter((j) => {
+        selected_jobs: (Array.isArray(selectedJob) && selectedJob.length > 0
+          ? selectedJob
+          : tableJobs.filter((j) => {
             const isChecked = checkedJobIds.some((id) => Number(id) === Number(j.value));
             if (!isChecked || j._isIncomplete) return false;
             if (filterServices.length === 0) return true;
             const sId = String(j.service_id ?? j.raw_job?.service_id ?? "");
             return filterServices.some((fs) => String(fs.value) === sId);
           })
-          : Array.isArray(selectedJob) ? selectedJob : []
-        ).map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: j.budgeted_hours ?? j.raw_job?.budgeted_hours ?? j.raw_job?.total_hours ?? null, raw_job: j.raw_job || null })),
-        selected_incomplete_jobs: (tableJobs.length > 0 && checkedJobIds.length > 0
-          ? tableJobs.filter((j) => {
+        ).map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: editedBudgetedHoursRef.current[Number(j.value)] ?? j.budgeted_hours ?? j.raw_job?.budgeted_hours ?? j.raw_job?.total_hours ?? null, raw_job: j.raw_job || null })),
+        selected_incomplete_jobs: (Array.isArray(selectedIncompleteJob) && selectedIncompleteJob.length > 0
+          ? selectedIncompleteJob
+          : tableJobs.filter((j) => {
             const isChecked = checkedJobIds.some((id) => Number(id) === Number(j.value));
             if (!isChecked || !j._isIncomplete) return false;
             if (filterServices.length === 0) return true;
             const sId = String(j.service_id ?? j.raw_job?.service_id ?? "");
             return filterServices.some((fs) => String(fs.value) === sId);
           })
-          : Array.isArray(selectedIncompleteJob) ? selectedIncompleteJob : []
-        ).map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: j.budgeted_hours ?? j.raw_job?.budgeted_hours ?? j.raw_job?.total_hours ?? null, raw_job: j.raw_job || null })),
+        ).map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: editedBudgetedHoursRef.current[Number(j.value)] ?? j.budgeted_hours ?? j.raw_job?.budgeted_hours ?? j.raw_job?.total_hours ?? null, raw_job: j.raw_job || null })),
         billing_month: billingMonth || null,
       };
 
@@ -2829,19 +2830,20 @@ export const SubmitBilling = () => {
                     };
 
                     const handleBudgetedHoursChange = (jobValue, newHours) => {
-                      setTableJobs((prev) =>
-                        prev.map((item) =>
-                          item.value === jobValue
-                            ? {
+                      editedBudgetedHoursRef.current[Number(jobValue)] = newHours;
+                      const updateItem = (item) =>
+                        Number(item.value) === Number(jobValue)
+                          ? {
                               ...item,
                               budgeted_hours: newHours,
                               raw_job: item.raw_job
                                 ? { ...item.raw_job, budgeted_hours: newHours, total_hours: newHours }
                                 : item.raw_job,
                             }
-                            : item
-                        )
-                      );
+                          : item;
+                      setTableJobs((prev) => prev.map(updateItem));
+                      setSelectedJob((prev) => (Array.isArray(prev) ? prev.map(updateItem) : prev));
+                      setSelectedIncompleteJob((prev) => (Array.isArray(prev) ? prev.map(updateItem) : prev));
                     };
 
                     const handleRemoveJob = (jobValue) => {
