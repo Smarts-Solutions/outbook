@@ -142,7 +142,6 @@ function startThresholdMonitor({
   intervalMs = 10000,
   cooldownMs = 60000,
 } = {}) {
-  // Initialize baseline CPU reading
   sampleCpuPercent();
 
   const timer = setInterval(() => {
@@ -154,7 +153,6 @@ function startThresholdMonitor({
     }
   }, intervalMs);
 
-  // Do not block process exit
   if (timer.unref) timer.unref();
   return timer;
 }
