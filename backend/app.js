@@ -12,9 +12,15 @@ const { Worker } = require("worker_threads");
 // const userRoutes = require('./routes/userRoutes');
 
 const path = require('path');
+const {
+  requestTrackerMiddleware,
+  startThresholdMonitor,
+} = require('./app/utils/thresholdMonitor');
 
 const app = express();
 app.use(cors());
+app.use(requestTrackerMiddleware);
+startThresholdMonitor({ cpuThreshold: 90, intervalMs: 10000, cooldownMs: 60000 });
 
 // app.use(express.json({ limit: "50mb" }));
 // app.use(express.urlencoded({ limit: "50mb", extended: true }));
