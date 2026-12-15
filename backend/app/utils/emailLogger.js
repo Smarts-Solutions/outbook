@@ -30,18 +30,27 @@ function logEmail(data) {
     }
 
     const now = new Date().toISOString();
+    const status = data.status || "sent";
+    const reason = data.reason ?? null;
     const existingIndex = logs.findIndex(
-      (entry) => entry.toEmail === data.toEmail && entry.filename === data.filename
+      (entry) =>
+        entry.toEmail === data.toEmail &&
+        entry.filename === data.filename &&
+        (entry.status || "sent") === status
     );
 
     if (existingIndex !== -1) {
       logs[existingIndex].attachment = data.attachment;
+      logs[existingIndex].status = status;
+      logs[existingIndex].reason = reason;
       logs[existingIndex].lastSentAt = now;
     } else {
       logs.push({
         toEmail: data.toEmail,
         filename: data.filename,
         attachment: data.attachment,
+        status,
+        reason,
         firstSentAt: now,
         lastSentAt: now,
       });

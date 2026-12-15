@@ -299,6 +299,8 @@ parentPort.on("message", async (rows) => {
           filename: filename,
           attachment: finalReport,
           logFileName: "jobsNotDeliveredMissingPaperwork7Days.json",
+          status: sent ? "sent" : "not_sent",
+          reason: sent ? null : "Email sending failed",
         });
 
 
@@ -307,6 +309,14 @@ parentPort.on("message", async (rows) => {
         );
 
       } catch (err) {
+        logEmail({
+          toEmail: user.staff_email,
+          filename: `Jobs that haven’t been delivered within 7 days of receiving the missing paperwork - ${new Date().toISOString().slice(0, 10)}.xlsx`,
+          attachment: [],
+          logFileName: "jobsNotDeliveredMissingPaperwork7Days.json",
+          status: "not_sent",
+          reason: err.message,
+        });
         parentPort.postMessage(`❌ ${user.staff_email}: ${err.message}`);
       }
     });

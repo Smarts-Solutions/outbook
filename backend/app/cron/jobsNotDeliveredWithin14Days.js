@@ -259,6 +259,8 @@ parentPort.on("message", async (rows) => {
           filename: filename,
           attachment: attachmentJson,
           logFileName: "jobsNotDeliveredWithin14Days.json",
+          status: sent ? "sent" : "not_sent",
+          reason: sent ? null : "Email sending failed",
         });
 
         parentPort.postMessage(
@@ -266,6 +268,14 @@ parentPort.on("message", async (rows) => {
         );
 
       } catch (err) {
+        logEmail({
+          toEmail: user.staff_email,
+          filename: `Jobs that haven’t been delivered within 14 days of receipt date - ${new Date().toISOString().slice(0, 10)}.xlsx`,
+          attachment: [],
+          logFileName: "jobsNotDeliveredWithin14Days.json",
+          status: "not_sent",
+          reason: err.message,
+        });
         parentPort.postMessage(`❌ ${user.staff_email}: ${err.message}`);
       }
     });
