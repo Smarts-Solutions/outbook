@@ -609,7 +609,7 @@ const Sidebar = () => {
                           <span>Trigger Reports Test</span>
                         </Link>
                       </li>
-                    )}
+                    )} 
                   </ul>
                 </li>
 

@@ -243,6 +243,8 @@ parentPort.on("message", async (rows) => {
             filename: filename,
             attachment: attachmentJson,
             logFileName: "wipAndToBeStartedMoreThanSevenDays.json",
+            status: sent ? "sent" : "not_sent",
+            reason: sent ? null : "Email sending failed",
           });
 
         parentPort.postMessage(
@@ -250,6 +252,14 @@ parentPort.on("message", async (rows) => {
         );
 
       } catch (err) {
+        logEmail({
+          toEmail: user.staff_email,
+          filename: `Jobs (with status WIP and To Be Started) that haven’t been modified for more than 7 days consecutively -${new Date().toISOString().slice(0, 10)}.xlsx`,
+          attachment: [],
+          logFileName: "wipAndToBeStartedMoreThanSevenDays.json",
+          status: "not_sent",
+          reason: err.message,
+        });
         parentPort.postMessage(`❌ ${user.staff_email}: ${err.message}`);
       }
     });

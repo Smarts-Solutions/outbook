@@ -253,12 +253,22 @@ parentPort.on("message", async (rows) => {
           filename: filename,
           attachment: attachmentJson,
           logFileName: "expectedDeliveryDateChanged.json",
+          status: sent ? "sent" : "not_sent",
+          reason: sent ? null : "Email sending failed",
         });
 
         parentPort.postMessage(
           sent ? `✅ ${user.staff_email}` : `❌ ${user.staff_email}`,
         );
       } catch (err) {
+        logEmail({
+          toEmail: user.staff_email,
+          filename: `Expected Delivery Date Changed - ${new Date().toISOString().slice(0, 10)}.xlsx`,
+          attachment: [],
+          logFileName: "expectedDeliveryDateChanged.json",
+          status: "not_sent",
+          reason: err.message,
+        });
         parentPort.postMessage(`❌ ${user.staff_email}: ${err.message}`);
       }
     });

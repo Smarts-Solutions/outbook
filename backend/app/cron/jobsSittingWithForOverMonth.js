@@ -249,6 +249,8 @@ parentPort.on("message", async (rows) => {
           filename: filename,
           attachment: attachmentJson,
           logFileName: "jobsSittingWithForOverMonth.json",
+          status: sent ? "sent" : "not_sent",
+          reason: sent ? null : "Email sending failed",
         });
 
         parentPort.postMessage(
@@ -256,6 +258,14 @@ parentPort.on("message", async (rows) => {
         );
 
       } catch (err) {
+        logEmail({
+          toEmail: user.staff_email,
+          filename: `Jobs that have been sitting with us for over a month - ${new Date().toISOString().slice(0, 10)}.xlsx`,
+          attachment: [],
+          logFileName: "jobsSittingWithForOverMonth.json",
+          status: "not_sent",
+          reason: err.message,
+        });
         parentPort.postMessage(`❌ ${user.staff_email}: ${err.message}`);
       }
     });

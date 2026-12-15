@@ -424,6 +424,8 @@ parentPort.on("message", async (rows) => {
                     filename: filename,
                     attachment: attachmentJson,
                     logFileName: "missingTimesheetReportEmail.json",
+                    status: emailSent ? "sent" : "not_sent",
+                    reason: emailSent ? null : "Email sending failed",
                 });
 
                 if (emailSent) {
@@ -432,9 +434,25 @@ parentPort.on("message", async (rows) => {
                     parentPort.postMessage(`❌ Failed to send email to: ${row.staff_email}`);
                 }
             } else {
+                logEmail({
+                    toEmail: row.staff_email,
+                    filename: "MissingTimesheetReport.xlsx",
+                    attachment: [],
+                    logFileName: "missingTimesheetReportEmail.json",
+                    status: "not_sent",
+                    reason: "No missing timesheet report data",
+                });
                 parentPort.postMessage(`ℹ️ No missing timesheet report for ${row.staff_email}`);
             }
         } catch (err) {
+            logEmail({
+                toEmail: row.staff_email,
+                filename: "MissingTimesheetReport.xlsx",
+                attachment: [],
+                logFileName: "missingTimesheetReportEmail.json",
+                status: "not_sent",
+                reason: err.message,
+            });
             parentPort.postMessage(`❌ Failed for ${row.id}: ${err.message}`);
         }
     }

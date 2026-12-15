@@ -66,26 +66,52 @@ parentPort.on("message", async (rows) => {
           return result;
         };
         const attachmentJson = csvToJson(dynamic_attachment);
-        logEmail({
-          toEmail: toEmail,
-          filename: filename,
-          attachment: attachmentJson,
-          logFileName: "submitTimesheetReminderEmail.json",
-        });
 
         if (emailSent) {
+          logEmail({
+            toEmail: toEmail,
+            filename: filename,
+            attachment: attachmentJson,
+            logFileName: "submitTimesheetReminderEmail.json",
+            status: "sent",
+            reason: null,
+          });
           parentPort.postMessage(`✅ Email sent to: ${row.staff_email}`);
         } else {
+          logEmail({
+            toEmail: toEmail,
+            filename: filename,
+            attachment: attachmentJson,
+            logFileName: "submitTimesheetReminderEmail.json",
+            status: "not_sent",
+            reason: "Email sending failed",
+          });
           parentPort.postMessage(
             `❌ Failed to send email to: ${row.staff_email}`,
           );
         }
       } else {
+        logEmail({
+          toEmail: row.staff_email,
+          filename: "SubmitTimesheetReport.csv",
+          attachment: [],
+          logFileName: "submitTimesheetReminderEmail.json",
+          status: "not_sent",
+          reason: "No submit timesheet report data",
+        });
         parentPort.postMessage(
           `ℹ️ No submit timesheet report for ${row.staff_email}`,
         );
       }
     } catch (err) {
+      logEmail({
+        toEmail: row.staff_email,
+        filename: "SubmitTimesheetReport.csv",
+        attachment: [],
+        logFileName: "submitTimesheetReminderEmail.json",
+        status: "not_sent",
+        reason: err.message,
+      });
       parentPort.postMessage(`❌ Failed for ${row.id}: ${err.message}`);
     }
   }
