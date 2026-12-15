@@ -1,15 +1,18 @@
-﻿console.log("Cron Job Initialized");
+console.log("Cron Job Initialized");
 const pool = require("../config/database");
 const cron = require("node-cron");
 const { Worker } = require("worker_threads");
 const { join } = require("path");
 const { missingTimesheetReport } = require("../models/reportModel");
 const { commonEmail } = require("../utils/commonEmail");
+const { trackCronStart, trackCronEnd } = require("../utils/thresholdMonitor");
 module.exports = (app) => {
   // Schedule tasks to be run on the server.
 
   // Missing Timesheet Report Email to Individual Staff on every Monday at 09:00 AM
    cron.schedule( "30 9 * * 1",async () => {
+      trackCronStart("submitTimesheetReminderEmail (30 9 * * 1)");
+      try {
    // cron.schedule( "05 10 * * *",async () => {
       ////////-----------Missing Timesheet Report Email --------------------//////
        if (process.env.NODE_APP_INSTANCE === "0") {
@@ -42,6 +45,9 @@ module.exports = (app) => {
     `);
       sendEmailInWorkerSubmitTimesheet(staffResultSubmitTimeSheet || []);
        }
+    } finally {
+      trackCronEnd("submitTimesheetReminderEmail (30 9 * * 1)");
+    }
     },
 
     {
@@ -52,6 +58,8 @@ module.exports = (app) => {
 
    // 1 . WIP and To Be Started More Than 7 Days Report Email to Super Admin and Admin and Management Role Staffs
   cron.schedule( "30 8 * * *",async () => {
+    trackCronStart("cron_30_8 (30 8 * * *)");
+    try {
       ////////-----------Trigger Report Email --------------------//////
 
      
@@ -81,6 +89,9 @@ module.exports = (app) => {
         wipAndToBeStartedMoreThan_7(wipAndToBeStartedMoreThan_7_result || []);
       }
  
+    } finally {
+      trackCronEnd("cron_30_8 (30 8 * * *)");
+    }
     }
     , {
       timezone: "Europe/London"
@@ -90,6 +101,8 @@ module.exports = (app) => {
 
    // 2. Expected Delivery Date Changed Report Email to Super Admin and Admin and Management Role Staffs
   cron.schedule( "35 8 * * *",async () => {
+    trackCronStart("cron_35_8 (35 8 * * *)");
+    try {
       ////////-----------Trigger Report Email --------------------//////
       if (process.env.NODE_APP_INSTANCE === "0") {
        
@@ -118,7 +131,9 @@ module.exports = (app) => {
       );
        expectedDeliveryDateChanged(expectedDeliveryDateChanged_result || []);
       }
- 
+    } finally {
+      trackCronEnd();
+    }
     }
     , 
     {
@@ -129,6 +144,8 @@ module.exports = (app) => {
 
   // 3. Missing Paperwork in Max 2 Days Report Email to Super Admin and Admin and Management Role Staffs
   cron.schedule( "40 8 * * *",async () => {
+    trackCronStart("cron_40_8 (40 8 * * *)");
+    try {
       ////////-----------Trigger Report Email --------------------//////
       if (process.env.NODE_APP_INSTANCE === "0") {
        
@@ -158,7 +175,9 @@ module.exports = (app) => {
       );
        missingPaperworkInMax2Days(missingPaperworkInMax2Days_result || []);
       }
- 
+    } finally {
+      trackCronEnd();
+    }
     }
     , 
     {
@@ -169,6 +188,8 @@ module.exports = (app) => {
 
   // 4. Jobs Sitting With Staff For Over Month Report Email to Super Admin and Admin and Management Role Staffs
   cron.schedule( "50 8 * * *",async () => {
+    trackCronStart("jobsSittingWithForOverMonth (50 8 * * *)");
+    try {
       ////////-----------Trigger Report Email --------------------//////
       if (process.env.NODE_APP_INSTANCE === "0") {
        
@@ -203,7 +224,9 @@ module.exports = (app) => {
       );
        jobsSittingWithForOverMonth(jobsSittingWithForOverMonth_result || []);
       }
- 
+    } finally {
+      trackCronEnd();
+    }
     }
     , 
     {
@@ -214,6 +237,8 @@ module.exports = (app) => {
 
   // 5. Jobs Not Delivered Within 14 Days Report Email to Super Admin and Admin and Management Role Staffs
   cron.schedule( "0 9 * * *",async () => {
+    trackCronStart("jobsNotDeliveredWithin14Days (0 9 * * *)");
+    try {
       ////////-----------Trigger Report Email --------------------//////
       if (process.env.NODE_APP_INSTANCE === "0") {
        
@@ -248,7 +273,9 @@ module.exports = (app) => {
       );
        JobsNotDeliveredWithin14Days(JobsNotDeliveredWithin14Days_result || []);
       }
- 
+    } finally {
+      trackCronEnd();
+    }
     }
     , 
     {
@@ -259,6 +286,8 @@ module.exports = (app) => {
 
   // 6. Jobs Not Delivered After Missing Paperwork 7 Days Report Email to Super Admin and Admin and Management Role Staffs
   cron.schedule( "10 9 * * *",async () => {
+    trackCronStart("cron_10_9 (10 9 * * *)");
+    try {
       ////////-----------Trigger Report Email --------------------//////
       if (process.env.NODE_APP_INSTANCE === "0") {
        
@@ -297,7 +326,9 @@ module.exports = (app) => {
       );
       JobsNotDeliveredMissingPaperwork7Days(JobsNotDeliveredMissingPaperwork7Days_result || []);
       }
- 
+    } finally {
+      trackCronEnd();
+    }
     }
     , 
     {
