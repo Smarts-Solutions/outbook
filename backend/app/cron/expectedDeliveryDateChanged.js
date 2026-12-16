@@ -1,7 +1,7 @@
 // Expected Delivery.js
 const pool = require("../config/database");
 const { parentPort } = require("worker_threads");
-const { commonEmailWithReason } = require("../utils/commonEmail");
+const { commonEmail } = require("../utils/commonEmail");
 const { logEmail } = require("../utils/emailLogger");
 const xlsx = require('xlsx');
 const { createSummaryWorksheet, createLineManagerWorksheet } = require("../utils/reportAgeingHelper");
@@ -237,7 +237,7 @@ parentPort.on("message", async (rows) => {
 
         const filename = `Jobs where Expected delivery date has changed. This field had some data before and now has been changed - ${new Date().toISOString().slice(0, 10)}.xlsx`;
 
-        const { sent, error: emailError } = await commonEmailWithReason(
+        const sent = await commonEmail(
           toEmail,
           subjectEmail,
           htmlEmail,
@@ -254,7 +254,7 @@ parentPort.on("message", async (rows) => {
           attachment: attachmentJson,
           logFileName: "expectedDeliveryDateChanged.json",
           status: sent ? "sent" : "not_sent",
-          reason: sent ? null : (emailError || "Email sending failed"),
+          reason: sent ? null : "Email sending failed",
         });
 
         parentPort.postMessage(
