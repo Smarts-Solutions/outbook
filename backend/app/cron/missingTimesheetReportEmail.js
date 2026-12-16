@@ -2,7 +2,7 @@
 const pool = require('../config/database');
 const { parentPort } = require("worker_threads");
 const { missingTimesheetReport } = require("../models/reportModel");
-const { commonEmail } = require("../utils/commonEmail");
+const { commonEmailWithReason } = require("../utils/commonEmail");
 const { logEmail } = require("../utils/emailLogger");
 const xlsx = require('xlsx');
 
@@ -408,7 +408,7 @@ parentPort.on("message", async (rows) => {
         `;
 
                 // --- 8. Send Email and Log ---
-                const emailSent = await commonEmail(toEmail, subjectEmail, htmlEmail, "", "", excelBuffer, filename);
+                const { sent: emailSent, error: emailError } = await commonEmailWithReason(toEmail, subjectEmail, htmlEmail, "", "", excelBuffer, filename);
 
                 const attachmentJson = {
                     summary: summaryData,
@@ -425,7 +425,7 @@ parentPort.on("message", async (rows) => {
                     attachment: attachmentJson,
                     logFileName: "missingTimesheetReportEmail.json",
                     status: emailSent ? "sent" : "not_sent",
-                    reason: emailSent ? null : "Email sending failed",
+                    reason: emailSent ? null : (emailError || "Email sending failed"),
                 });
 
                 if (emailSent) {
