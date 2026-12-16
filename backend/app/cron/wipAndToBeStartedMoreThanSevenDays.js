@@ -1,6 +1,6 @@
 const pool = require("../config/database");
 const { parentPort } = require("worker_threads");
-const { commonEmail } = require("../utils/commonEmail");
+const { commonEmailWithReason } = require("../utils/commonEmail");
 const { logEmail } = require("../utils/emailLogger");
 const xlsx = require('xlsx');
 const { createSummaryWorksheet, createLineManagerWorksheet } = require("../utils/reportAgeingHelper");
@@ -235,7 +235,7 @@ parentPort.on("message", async (rows) => {
 
         const filename = `Jobs (with status WIP and To Be Started) that haven’t been modified for more than 7 days consecutively -${new Date().toISOString().slice(0, 10)}.xlsx`;
 
-        const sent = await commonEmail(toEmail, subjectEmail, htmlEmail, "", "", excelBuffer, filename);
+        const { sent, error: emailError } = await commonEmailWithReason(toEmail, subjectEmail, htmlEmail, "", "", excelBuffer, filename);
 
           const attachmentJson = finalJobData;
           logEmail({
@@ -244,7 +244,7 @@ parentPort.on("message", async (rows) => {
             attachment: attachmentJson,
             logFileName: "wipAndToBeStartedMoreThanSevenDays.json",
             status: sent ? "sent" : "not_sent",
-            reason: sent ? null : "Email sending failed",
+            reason: sent ? null : (emailError || "Email sending failed"),
           });
 
         parentPort.postMessage(
