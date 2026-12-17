@@ -56,6 +56,35 @@ parentPort.on("message", async (rows) => {
           });
         }
 
+        const summaryData = [
+          { "Summary": "Total Submitted Staff", "Count": uniqueStaffs.length },
+        ];
+        const tab1Data = uniqueStaffs.map((s) => ({
+          "Staff Name": s.staff_fullname,
+          "Staff Email": s.staff_email,
+        }));
+        const tab2Data = Object.values(managersMap).map((m) => ({
+          "Manager Name": m.manager_name,
+          "Manager Email": m.manager_email,
+        }));
+        const tab3Data = uniqueStaffs.map((s) => ({
+          "Staff Name": s.staff_fullname,
+          "Staff Email": s.staff_email,
+          "Line Manager": managersMap[s.staff_id]?.manager_name || "-",
+        }));
+
+        const wb = xlsx.utils.book_new();
+        xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(summaryData), "Summary");
+        xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(tab1Data), "Submitted Staff");
+        xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(tab2Data.length ? tab2Data : [{ "Message": "No managers found." }]), "Line Managers");
+        xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(tab3Data), "Staff - Manager Mapping");
+
+        const excelBuffer = xlsx.write(wb, { type: "buffer", bookType: "xlsx" });
+        const filename = `Submit_Timesheet_Reminder_Report_${new Date().toISOString().slice(0, 10)}.xlsx`;
+        const subjectEmail = "Submit Timesheet Reminder Report";
+        const htmlEmail = `<p>Hi ${row.staff_fullname || "Team"},</p><p>Please find attached the Submit Timesheet Reminder Report.</p>`;
+
+        const toEmail = row.staff_email;
         const emailResult = await commonEmailWithReason(
           toEmail,
           subjectEmail,
