@@ -1,7 +1,7 @@
 // Jobs Not Delivered Within 14 Days of Received On Date Report Email Worker
 const pool = require('../config/database');
 const { parentPort } = require("worker_threads");
-const { commonEmail } = require("../utils/commonEmail");
+const { commonEmailWithReason } = require("../utils/commonEmail");
 const { logEmail } = require("../utils/emailLogger");
 const xlsx = require('xlsx');
 const { createSummaryWorksheet, createLineManagerWorksheet } = require("../utils/reportAgeingHelper");
@@ -251,7 +251,7 @@ parentPort.on("message", async (rows) => {
           .toISOString()
           .slice(0, 10)}.xlsx`;
 
-        const sent = await commonEmail(toEmail, subjectEmail, htmlEmail, "", "", excelBuffer, filename);
+        const emailResult = await commonEmailWithReason(toEmail, subjectEmail, htmlEmail, "", "", excelBuffer, filename);
 
         const attachmentJson = finalJobData;
         logEmail({
@@ -259,8 +259,8 @@ parentPort.on("message", async (rows) => {
           filename: filename,
           attachment: attachmentJson,
           logFileName: "jobsNotDeliveredWithin14Days.json",
-          status: sent ? "sent" : "not_sent",
-          reason: sent ? null : "Email sending failed",
+          status: emailResult.success ? "sent" : "not_sent",
+          reason: emailResult.success ? null : emailResult.reason,
         });
 
         parentPort.postMessage(

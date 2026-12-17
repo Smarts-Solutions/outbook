@@ -1,7 +1,7 @@
 // Jobs Not Delivered After Missing Paperwork 7 Days Report Email Worker
 const pool = require('../config/database');
 const { parentPort } = require("worker_threads");
-const { commonEmail } = require("../utils/commonEmail");
+const { commonEmailWithReason } = require("../utils/commonEmail");
 const xlsx = require('xlsx');
 const { createSummaryWorksheet, createLineManagerWorksheet } = require("../utils/reportAgeingHelper");
 const { logEmail } = require("../utils/emailLogger");
@@ -292,15 +292,15 @@ parentPort.on("message", async (rows) => {
           .slice(0, 10)}.xlsx`;
         const dynamic_attachment = finalReport.excelBuffer;
 
-        const sent = await commonEmail(toEmail, subjectEmail, htmlEmail, "", "", dynamic_attachment, filename);
+        const emailResult = await commonEmailWithReason(toEmail, subjectEmail, htmlEmail, "", "", dynamic_attachment, filename);
 
         logEmail({
           toEmail: toEmail,
           filename: filename,
           attachment: finalReport,
           logFileName: "jobsNotDeliveredMissingPaperwork7Days.json",
-          status: sent ? "sent" : "not_sent",
-          reason: sent ? null : "Email sending failed",
+          status: emailResult.success ? "sent" : "not_sent",
+          reason: emailResult.success ? null : emailResult.reason,
         });
 
 
