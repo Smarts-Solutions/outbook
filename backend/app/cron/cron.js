@@ -26,6 +26,7 @@ module.exports = (app) => {
     WHERE status = '1'
     `);
       // console.log("staffResult , ",staffResult);
+      console.log(`[CRON TRIGGERED] missingTimesheetReportEmail at ${new Date().toISOString()} | Records: ${staffResult?.length || 0}`);
      sendEmailInWorkerMissingTimeSheet(staffResult || []);
 
       ////////-----------Submit Timesheet Reminder Email --------------------//////
@@ -43,6 +44,7 @@ module.exports = (app) => {
     WHERE ((roles.id = 1 OR roles.id = 2 OR roles.id = 8) OR timesheet.submit_status = '1') AND staffs.status = '1'
     GROUP BY staffs.id
     `);
+      console.log(`[CRON TRIGGERED] submitTimesheetReminderEmail at ${new Date().toISOString()} | Records: ${staffResultSubmitTimeSheet?.length || 0}`);
       sendEmailInWorkerSubmitTimesheet(staffResultSubmitTimeSheet || []);
        }
     } finally {
@@ -86,6 +88,7 @@ module.exports = (app) => {
           wipAndToBeStartedMoreThan_7_query,
         );
 
+        console.log(`[CRON TRIGGERED] wipAndToBeStartedMoreThanSevenDays at ${new Date().toISOString()} | Records: ${wipAndToBeStartedMoreThan_7_result?.length || 0}`);
         wipAndToBeStartedMoreThan_7(wipAndToBeStartedMoreThan_7_result || []);
       }
  
@@ -129,6 +132,7 @@ module.exports = (app) => {
       const [expectedDeliveryDateChanged_result] = await pool.execute(
         expectedDeliveryDateChanged_query,
       );
+       console.log(`[CRON TRIGGERED] expectedDeliveryDateChanged at ${new Date().toISOString()} | Records: ${expectedDeliveryDateChanged_result?.length || 0}`);
        expectedDeliveryDateChanged(expectedDeliveryDateChanged_result || []);
       }
     } finally {
@@ -173,6 +177,7 @@ module.exports = (app) => {
       const [missingPaperworkInMax2Days_result] = await pool.execute(
         missingPaperworkInMax2Days_query,
       );
+       console.log(`[CRON TRIGGERED] missingPaperworkInMax2Days at ${new Date().toISOString()} | Records: ${missingPaperworkInMax2Days_result?.length || 0}`);
        missingPaperworkInMax2Days(missingPaperworkInMax2Days_result || []);
       }
     } finally {
@@ -222,6 +227,7 @@ module.exports = (app) => {
       const [jobsSittingWithForOverMonth_result] = await pool.execute(
         jobsSittingWithForOverMonth_query,
       );
+       console.log(`[CRON TRIGGERED] jobsSittingWithForOverMonth at ${new Date().toISOString()} | Records: ${jobsSittingWithForOverMonth_result?.length || 0}`);
        jobsSittingWithForOverMonth(jobsSittingWithForOverMonth_result || []);
       }
     } finally {
@@ -271,6 +277,7 @@ module.exports = (app) => {
       const [JobsNotDeliveredWithin14Days_result] = await pool.execute(
         JobsNotDeliveredWithin14Days_query,
       );
+       console.log(`[CRON TRIGGERED] jobsNotDeliveredWithin14Days at ${new Date().toISOString()} | Records: ${JobsNotDeliveredWithin14Days_result?.length || 0}`);
        JobsNotDeliveredWithin14Days(JobsNotDeliveredWithin14Days_result || []);
       }
     } finally {
@@ -324,6 +331,7 @@ module.exports = (app) => {
       const [JobsNotDeliveredMissingPaperwork7Days_result] = await pool.execute(
         JobsNotDeliveredMissingPaperwork7Days_query,
       );
+      console.log(`[CRON TRIGGERED] jobsNotDeliveredMissingPaperwork7Days at ${new Date().toISOString()} | Records: ${JobsNotDeliveredMissingPaperwork7Days_result?.length || 0}`);
       JobsNotDeliveredMissingPaperwork7Days(JobsNotDeliveredMissingPaperwork7Days_result || []);
       }
     } finally {

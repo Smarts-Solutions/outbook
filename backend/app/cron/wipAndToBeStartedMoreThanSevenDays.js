@@ -248,7 +248,7 @@ parentPort.on("message", async (rows) => {
           });
 
         parentPort.postMessage(
-          sent ? `✅ ${user.staff_email}` : `❌ ${user.staff_email}`
+          emailResult.success ? `✅ ${user.staff_email}` : `❌ ${user.staff_email}`
         );
 
       } catch (err) {
