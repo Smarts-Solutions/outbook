@@ -1,7 +1,7 @@
 // submitTimesheetReminderEmail.js
 const pool = require("../config/database");
 const { parentPort } = require("worker_threads");
-const { commonEmail } = require("../utils/commonEmail");
+const { commonEmailWithReason } = require("../utils/commonEmail");
 const { logEmail } = require("../utils/emailLogger");
 
 // Submit Timesheet Report Email Worker
@@ -37,7 +37,7 @@ parentPort.on("message", async (rows) => {
 
         //parentPort.postMessage(`CSV Content for ${row.id}:\n ${csvContent}`);
 
-        const emailSent = await commonEmail(
+        const emailResult = await commonEmailWithReason(
           toEmail,
           subjectEmail,
           htmlEmail,
@@ -67,7 +67,7 @@ parentPort.on("message", async (rows) => {
         };
         const attachmentJson = csvToJson(dynamic_attachment);
 
-        if (emailSent) {
+        if (emailResult.success) {
           logEmail({
             toEmail: toEmail,
             filename: filename,
@@ -84,10 +84,10 @@ parentPort.on("message", async (rows) => {
             attachment: attachmentJson,
             logFileName: "submitTimesheetReminderEmail.json",
             status: "not_sent",
-            reason: "Email sending failed",
+            reason: emailResult.reason,
           });
           parentPort.postMessage(
-            `❌ Failed to send email to: ${row.staff_email}`,
+            `❌ Failed to send email to: ${row.staff_email} (${emailResult.reason})`,
           );
         }
       } else {

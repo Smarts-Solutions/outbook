@@ -1,6 +1,6 @@
 let nodemailer = require("nodemailer");
 
-const commonEmail = async (toEmail, subjectEmail, htmlEmail, cc = '', bcc = '', dynamic_attachment = "",filename = "") => {
+const commonEmailWithReason = async (toEmail, subjectEmail, htmlEmail, cc = '', bcc = '', dynamic_attachment = "",filename = "") => {
     try {
 
         
@@ -58,11 +58,17 @@ const commonEmail = async (toEmail, subjectEmail, htmlEmail, cc = '', bcc = '', 
 
         const info = await transport.sendMail(mailOptions);
         console.log("✅ Mail sent successfully:", info.messageId);
-        return true;
+        return { success: true, reason: null };
     } catch (error) {
         console.error("❌ Error sending email:", error);
-        return false;
+        const reason = error?.response || error?.message || String(error);
+        return { success: false, reason };
     }
 };
 
-module.exports = { commonEmail };
+const commonEmail = async (toEmail, subjectEmail, htmlEmail, cc = '', bcc = '', dynamic_attachment = "", filename = "") => {
+    const result = await commonEmailWithReason(toEmail, subjectEmail, htmlEmail, cc, bcc, dynamic_attachment, filename);
+    return result.success;
+};
+
+module.exports = { commonEmail, commonEmailWithReason };
