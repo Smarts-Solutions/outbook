@@ -56,7 +56,7 @@ const CreditControl = () => {
         // 1. Ready To Invoice: manager approved entries waiting to be billed
         const approvedForCredit = res.data.filter((s) => {
           const st = (s.status || "").toLowerCase();
-          return st === "pending credit control approval" || st === "approved" || st === "invoiced";
+          return st === "sent to credit control" || st === "pending credit control approval" || st === "approved" || st === "billed" || st === "invoiced";
         });
         setReadyToInvoiceList(approvedForCredit);
         setSelectedSubmissionIds((prev) => prev.filter((id) => approvedForCredit.some((item) => item.id === id)));
@@ -733,15 +733,26 @@ const CreditControl = () => {
     },
     {
       name: "Status",
-      selector: (row) => (row.status || "").toLowerCase() === "invoiced" ? "Billed" : "Sent to Credit Control",
+      selector: (row) => {
+        const st = (row.status || "").toLowerCase().trim();
+        if (st === "billed" || st === "invoiced") return "Billed";
+        if (st === "draft") return "Draft";
+        if (st === "submit" || st === "submitted" || st === "submitted for approval" || st === "pending") return "Submit";
+        if (st === "return" || st === "returned" || st === "rejected") return "Returned";
+        return "Approved";
+      },
       sortable: true,
-      minWidth: "220px",
+      minWidth: "160px",
       wrap: true,
-      cell: (row) => (row.status || "").toLowerCase() === "invoiced" ? (
-        <span className="text-dark fw-medium">Billed</span>
-      ) : (
-        <span className="text-dark fw-medium">Sent to Credit Control</span>
-      ),
+      cell: (row) => {
+        const st = (row.status || "").toLowerCase().trim();
+        let label = "Approved";
+        if (st === "billed" || st === "invoiced") label = "Billed";
+        else if (st === "draft") label = "Draft";
+        else if (st === "submit" || st === "submitted" || st === "submitted for approval" || st === "pending") label = "Submit";
+        else if (st === "return" || st === "returned" || st === "rejected") label = "Returned";
+        return <span className="text-dark fw-medium">{label}</span>;
+      },
     },
     {
       name: "Action",
@@ -905,6 +916,21 @@ const CreditControl = () => {
       ),
     },
     {
+      name: "Nomi Description",
+      omit: true,
+      selector: (row) => {
+        if (row.nomisma_description) return row.nomisma_description;
+        const clientName = Array.isArray(row.calc_json?.selected_clients) && row.calc_json.selected_clients.length > 0
+          ? row.calc_json.selected_clients.map((c) => c.label).filter(Boolean).join(", ")
+          : (row.client_name || "");
+        const serviceName = Array.isArray(row.calc_json?.selected_services) && row.calc_json.selected_services.length > 0
+          ? row.calc_json.selected_services.map((s) => s.label).filter(Boolean).join(", ")
+          : (row.service_name || "");
+        const period = formatPeriodDisplay(row.period_label || row.periodLabel || row.period_date) || "";
+        return [clientName, serviceName, period].filter(Boolean).join(" - ") || "—";
+      },
+    },
+    {
       name: "Actions",
       minWidth: "245px",
       width: "245px",
@@ -952,21 +978,6 @@ const CreditControl = () => {
           )}
         </div>
       ),
-    },
-    {
-      name: "Nomi Description",
-      omit: true,
-      selector: (row) => {
-        if (row.nomisma_description) return row.nomisma_description;
-        const clientName = Array.isArray(row.calc_json?.selected_clients) && row.calc_json.selected_clients.length > 0
-          ? row.calc_json.selected_clients.map((c) => c.label).filter(Boolean).join(", ")
-          : (row.client_name || "");
-        const serviceName = Array.isArray(row.calc_json?.selected_services) && row.calc_json.selected_services.length > 0
-          ? row.calc_json.selected_services.map((s) => s.label).filter(Boolean).join(", ")
-          : (row.service_name || "");
-        const period = formatPeriodDisplay(row.period_label || row.periodLabel || row.period_date) || "";
-        return [clientName, serviceName, period].filter(Boolean).join(" - ") || "—";
-      },
     },
   ];
 
@@ -1165,7 +1176,7 @@ const CreditControl = () => {
             </p>
           </div>
 
-          {/* Metric Tiles matching Main Dashboard Cards */}
+          {/* Metric Tiles matching Main Dashboard Cards
           <div className="row justify-content-center mb-4">
             <div className="col-md-12 col-xl-3 col-lg-6 mb-3">
               <div className="card report-card dashboard-card">
@@ -1255,10 +1266,11 @@ const CreditControl = () => {
               </div>
             </div>
           </div>
+          */}
 
           {/* Section 1: Ready to Invoice */}
-          <div className="card mb-4 border-0 shadow-sm">
-            <div className="card-body p-3">
+          <div className="card mb-4 border-0 shadow-sm" style={{ minWidth: 0 }}>
+            <div className="card-body p-3" style={{ minWidth: 0 }}>
               <BillingDatatable
                 title="Ready to invoice"
                 totalCount={readyToInvoiceList.length}
@@ -1266,6 +1278,7 @@ const CreditControl = () => {
                 data={readyToInvoiceList}
                 loading={loading}
                 filter={true}
+                actionColumn={true}
                 actionButton={
                   selectedSubmissionIds.length > 1 ? (
                     <button
@@ -1349,17 +1362,20 @@ const CreditControl = () => {
               return (
                 <div className="mb-3">
                   <h6 className="fw-bold text-dark mb-2 fs-14">Jobs Breakdown</h6>
-                  <div className="table-responsive rounded border" style={{ maxHeight: "265px", overflowY: "auto" }}>
-                    <table className="table table-sm align-middle mb-0" style={{ fontSize: "12.5px" }}>
+                  <div className="table-responsive rounded border" style={{ maxHeight: "280px", overflowY: "auto", overflowX: "auto" }}>
+                    <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: "12.5px", minWidth: "950px" }}>
                       <thead style={{ backgroundColor: "#f1f5f9", position: "sticky", top: 0, zIndex: 1 }}>
                         <tr>
-                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Client Name</th>
-                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Service Name</th>
-                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Job ID</th>
-                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Budgeted Hours</th>
-                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Billing Period</th>
-                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Period Date</th>
-                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Status</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Client Name</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Service Name</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Job ID</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Engagement Model</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Budgeted Hours</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Billing Period</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Period Date</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Status</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Credit Note (£)</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Credit Reason</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1367,18 +1383,33 @@ const CreditControl = () => {
                           const r = j.raw_job || {};
                           const hrs = j.budgeted_hours ?? r.total_hours ?? r.budgeted_hours ?? "—";
                           const statusTxt = r.status_name || (j._isIncomplete ? "Incomplete" : "Completed");
+                          const rawEm = r.engagement_model_name || r.engagement_model || "";
+                          const emMap = {
+                            percentage_model: "Percentage Model",
+                            fte_dedicated_staffing: "FTE / Dedicated Staffing",
+                            adhoc_payg_hourly: "Adhoc / PAYG Hourly",
+                            customised_pricing: "Customised Pricing",
+                          };
+                          const emLabel = emMap[String(rawEm).toLowerCase()] || rawEm || "—";
                           return (
                             <tr key={`${j.value || idx}-${j._isIncomplete ? "inc" : "cmp"}`}>
-                              <td className="px-2 py-2">{r.client_name || viewDetailsModal.client_name || "—"}</td>
-                              <td className="px-2 py-2">{r.service_name || viewDetailsModal.service_name || "—"}</td>
-                              <td className="px-2 py-2 fw-medium">{r.job_code_id || j.label || "—"}</td>
-                              <td className="px-2 py-2 fw-semibold">{hrs}</td>
-                              <td className="px-2 py-2">{billingPeriod}</td>
-                              <td className="px-2 py-2">{periodDate}</td>
-                              <td className="px-2 py-2">
+                              <td className="px-3 py-2">{r.client_name || viewDetailsModal.client_name || "—"}</td>
+                              <td className="px-3 py-2">{r.service_name || viewDetailsModal.service_name || "—"}</td>
+                              <td className="px-3 py-2 fw-medium" style={{ whiteSpace: "nowrap" }}>{r.job_code_id || j.label || "—"}</td>
+                              <td className="px-3 py-2" style={{ whiteSpace: "nowrap" }}>{emLabel}</td>
+                              <td className="px-3 py-2 fw-semibold" style={{ whiteSpace: "nowrap" }}>{hrs}</td>
+                              <td className="px-3 py-2" style={{ whiteSpace: "nowrap" }}>{billingPeriod}</td>
+                              <td className="px-3 py-2" style={{ whiteSpace: "nowrap" }}>{periodDate}</td>
+                              <td className="px-3 py-2" style={{ whiteSpace: "nowrap" }}>
                                 <span className={`badge ${j._isIncomplete ? "bg-warning text-dark" : "bg-success text-white"}`} style={{ fontSize: "11px" }}>
                                   {statusTxt}
                                 </span>
+                              </td>
+                              <td className="px-3 py-2 fw-semibold" style={{ whiteSpace: "nowrap" }}>
+                                {j.credit_note ? `£${Number(j.credit_note.credit_amount || 0).toFixed(2)}` : "—"}
+                              </td>
+                              <td className="px-3 py-2" style={{ minWidth: "150px" }}>
+                                {j.credit_note?.reason || "—"}
                               </td>
                             </tr>
                           );

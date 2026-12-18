@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Select from 'react-select';
-import { getActiveCustomersBilling, getCustomerEngagementDetailsBilling, getJobsBilling, getTimesheetContributorsBilling, submitBillingApi } from '../../../Services/Billing/BillingService';
+import { getActiveCustomersBilling, getCustomerEngagementDetailsBilling, getJobsBilling, getTimesheetContributorsBilling, submitBillingApi, createCreditNoteBilling } from '../../../Services/Billing/BillingService';
 import { Steps } from 'antd';
 const { Step } = Steps;
 import { useNavigate, useLocation } from "react-router-dom";
@@ -258,6 +258,46 @@ export const SubmitBilling = () => {
   const [jobTablePage, setJobTablePage] = useState(1);
   const [jobTableRowsPerPage, setJobTableRowsPerPage] = useState(10);
   const [visibleIncompleteCount, setVisibleIncompleteCount] = useState(20);
+
+  // Credit Note Modal State
+  const [creditNoteModalJob, setCreditNoteModalJob] = useState(null);
+  const [creditNoteAmount, setCreditNoteAmount] = useState("");
+  const [creditNoteHours, setCreditNoteHours] = useState("");
+  const [creditNoteReason, setCreditNoteReason] = useState("");
+  const [submittingCreditNote, setSubmittingCreditNote] = useState(false);
+  const [draftCreditNotes, setDraftCreditNotes] = useState({});
+
+  const openCreditNoteModal = (row) => {
+    setCreditNoteModalJob(row);
+    const existing = draftCreditNotes[row.job_value];
+    setCreditNoteAmount(existing ? String(existing.credit_amount ?? "") : "");
+    setCreditNoteHours("");
+    setCreditNoteReason(existing ? String(existing.reason ?? "") : "");
+  };
+
+  const handleCreateCreditNote = (e) => {
+    e.preventDefault();
+    if (!creditNoteModalJob) return;
+    const r = creditNoteModalJob.raw_job || {};
+    const draftItem = {
+      customer_id: practice?.value || r.customer_id,
+      client_id: r.client_id || null,
+      job_id: creditNoteModalJob.job_value,
+      job_code_id: creditNoteModalJob.job_id_label,
+      service_id: r.service_id || null,
+      engagement_model: creditNoteModalJob.engagement_model !== "-" ? creditNoteModalJob.engagement_model : null,
+      credit_amount: Number(creditNoteAmount) || 0,
+      credit_hours: null,
+      reason: creditNoteReason.trim(),
+      StaffUserId: JSON.parse(localStorage.getItem("staffDetails") || "{}")?.id || null,
+    };
+    setDraftCreditNotes((prev) => ({
+      ...prev,
+      [creditNoteModalJob.job_value]: draftItem,
+    }));
+    setCreditNoteModalJob(null);
+    sweatalert.fire("Success", "Credit Note added.", "success");
+  };
   const [incompleteSearchTerm, setIncompleteSearchTerm] = useState("");
   const [selectedJob, setSelectedJob] = useState([]);
   // Safe helper alias in case any leftover callback references setSelectedJobs
@@ -369,6 +409,26 @@ export const SubmitBilling = () => {
     }
     if (Array.isArray(calcMeta?.selected_incomplete_jobs) && calcMeta.selected_incomplete_jobs.length > 0) {
       setSelectedIncompleteJob(calcMeta.selected_incomplete_jobs);
+    }
+
+    // Restore saved credit notes from selected_jobs and selected_incomplete_jobs
+    const restoredCreditNotes = {};
+    [
+      ...(Array.isArray(calcMeta?.selected_jobs) ? calcMeta.selected_jobs : []),
+      ...(Array.isArray(calcMeta?.selected_incomplete_jobs) ? calcMeta.selected_incomplete_jobs : []),
+    ].forEach((j) => {
+      if (j?.credit_note && j?.value != null) {
+        restoredCreditNotes[j.value] = {
+          job_id: j.value,
+          client_id: j.client_id || j.raw_job?.client_id || null,
+          service_id: j.service_id || j.raw_job?.service_id || null,
+          credit_amount: j.credit_note.credit_amount ?? 0,
+          reason: j.credit_note.reason ?? "",
+        };
+      }
+    });
+    if (Object.keys(restoredCreditNotes).length > 0) {
+      setDraftCreditNotes(restoredCreditNotes);
     }
 
     // 5. Period
@@ -859,8 +919,8 @@ export const SubmitBilling = () => {
           });
 
           setJobsList(formatted);
-          setTableJobs((prev) =>
-            mergedTable.map((item) => {
+          setTableJobs((prev) => {
+            const updatedCompleted = mergedTable.map((item) => {
               const existing = prev.find((p) => Number(p.value) === Number(item.value));
               return existing && existing.budgeted_hours
                 ? {
@@ -871,14 +931,16 @@ export const SubmitBilling = () => {
                     : item.raw_job,
                 }
                 : item;
-            })
-          );
+            });
+            const preservedIncomplete = prev.filter(
+              (p) => p._isIncomplete && !updatedCompleted.some((m) => Number(m.value) === Number(p.value))
+            );
+            return [...updatedCompleted, ...preservedIncomplete];
+          });
           if (savedAll.length > 0) {
             setCheckedJobIds(savedAll.map((s) => s.value).filter(Boolean));
           } else if (editData?.job_id) {
             setCheckedJobIds([editData.job_id]);
-          } else {
-            setCheckedJobIds([]);
           }
 
           // Auto-select job only in edit mode if editData.job_id is present
@@ -1395,6 +1457,15 @@ export const SubmitBilling = () => {
 
         const res = await getTimesheetContributorsBilling(payload, getAuthToken());
         if (res && res.status) {
+        if (!isDraftAction) {
+          const creditNotesToSave = Object.values(draftCreditNotes);
+          if (creditNotesToSave.length > 0) {
+            await Promise.all(
+              creditNotesToSave.map((cn) => createCreditNoteBilling(cn, token))
+            );
+            setDraftCreditNotes({});
+          }
+        }
           const list = (res.data && Array.isArray(res.data)) ? res.data : [];
           setTimesheetStaffList(list);
 
@@ -1461,11 +1532,37 @@ export const SubmitBilling = () => {
   const selectedEngData = engagementsData[engagement] || engagementsData.alpha_adhoc;
 
   // Dynamic calculations based on selected engagement model(s)
-  const activeEngagementsList = Array.isArray(selectedEngagement)
+  const rawActiveEngagementsList = Array.isArray(selectedEngagement)
     ? selectedEngagement
     : selectedEngagement?.model
       ? [selectedEngagement]
       : [];
+
+  const selectedJobModelKeys = Array.from(
+    new Set(
+      tableJobs
+        .filter((j) => checkedJobIds.includes(j.value))
+        .map((j) => String(j.raw_job?.engagement_model || j.raw_job?.engagement_model_name || "").trim().toLowerCase())
+        .filter(Boolean)
+    )
+  );
+
+  const activeEngagementsList =
+    selectedJobModelKeys.length > 0
+      ? rawActiveEngagementsList.filter((m) => {
+          const val = String(m?.value || "").toLowerCase();
+          const mType = String(m?.model?.model_type || "").toLowerCase();
+          const lbl = String(m?.label || "").toLowerCase();
+          return selectedJobModelKeys.some((k) => {
+            if (k === val || k === mType) return true;
+            if (k.includes("percentage") && (mType === "percentage" || lbl.includes("percentage"))) return true;
+            if (k.includes("customised") && (mType === "customised" || lbl.includes("customised"))) return true;
+            if (k.includes("fte") && (mType === "fte" || lbl.includes("fte"))) return true;
+            if (k.includes("adhoc") && (mType === "adhoc" || lbl.includes("adhoc"))) return true;
+            return false;
+          });
+        })
+      : rawActiveEngagementsList;
 
   // Helper to find model by type
   const getSelectedModelData = (type) => {
@@ -2134,7 +2231,7 @@ export const SubmitBilling = () => {
             const sId = String(j.service_id ?? j.raw_job?.service_id ?? "");
             return filterServices.some((fs) => String(fs.value) === sId);
           })
-        ).map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: editedBudgetedHoursRef.current[Number(j.value)] ?? j.budgeted_hours ?? j.raw_job?.budgeted_hours ?? j.raw_job?.total_hours ?? null, raw_job: j.raw_job || null })),
+        ).map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: editedBudgetedHoursRef.current[Number(j.value)] ?? j.budgeted_hours ?? j.raw_job?.budgeted_hours ?? j.raw_job?.total_hours ?? null, credit_note: draftCreditNotes[j.value] ? { credit_amount: draftCreditNotes[j.value].credit_amount, reason: draftCreditNotes[j.value].reason } : null, raw_job: j.raw_job || null })),
         billing_month: billingMonth || null,
       };
 
@@ -2180,6 +2277,15 @@ export const SubmitBilling = () => {
       const res = await submitBillingApi(payload, token);
 
       if (res && res.status) {
+        if (!isDraftAction) {
+          const creditNotesToSave = Object.values(draftCreditNotes);
+          if (creditNotesToSave.length > 0) {
+            await Promise.all(
+              creditNotesToSave.map((cn) => createCreditNoteBilling(cn, token))
+            );
+            setDraftCreditNotes({});
+          }
+        }
         const successTitle = isDraftAction
           ? "Draft Saved!"
           : editSubmissionId
@@ -2648,6 +2754,11 @@ export const SubmitBilling = () => {
                             maxMenuHeight={220}
                             styles={{
                               control: (base) => ({ ...base, minHeight: "38px" }),
+                              valueContainer: (base) => ({
+                                ...base,
+                                maxHeight: "76px",
+                                overflowY: "auto",
+                              }),
                               menu: (base) => ({ ...base, zIndex: 9999 }),
                               option: (base) => ({ ...base, fontSize: "13px", padding: "6px 12px" }),
                             }}
@@ -2655,6 +2766,20 @@ export const SubmitBilling = () => {
                             isDisabled={!practice?.value || loadingIncompleteJobs}
                             options={incompleteJobsList
                               .filter((inc) => {
+                                const billingStatus = String(inc.raw_job?.existing_billing_status || "").trim().toLowerCase();
+                                const isSameAsEditing =
+                                  editData?.job_id && Number(editData.job_id) === Number(inc.value);
+                                const isAlreadyInBilling = [
+                                  "draft",
+                                  "submitted for approval",
+                                  "pending manager approval",
+                                  "approved",
+                                  "sent to credit control",
+                                  "pending credit control approval",
+                                  "billed",
+                                  "invoiced",
+                                ].includes(billingStatus);
+                                if (isAlreadyInBilling && !isSameAsEditing) return false;
                                 if (selectedServiceIds.length > 0) {
                                   const incServiceId = String(inc.service_id ?? inc.raw_job?.service_id ?? "");
                                   if (!selectedServiceIds.includes(incServiceId)) return false;
@@ -2739,16 +2864,37 @@ export const SubmitBilling = () => {
                     );
                   })()}
 
-                  {/* Customer Jobs Table */}
+                  {/* Completed Customer Jobs Table */}
                   {(() => {
                     const selectedServiceIds = filterServices.map((s) => String(s.value));
-                    const filteredTableJobs =
+                    const filteredTableJobs = (
                       selectedServiceIds.length > 0
                         ? tableJobs.filter((j) => {
                           const sId = String(j.service_id ?? j.raw_job?.service_id ?? "");
                           return selectedServiceIds.includes(sId);
                         })
-                        : tableJobs;
+                        : tableJobs
+                    ).filter((j) => {
+                      if (j._isIncomplete) return false;
+                      const billingStatus = String(j.raw_job?.existing_billing_status || "").trim().toLowerCase();
+                      const isSameAsEditing =
+                        (editData?.job_id && Number(editData.job_id) === Number(j.value)) ||
+                        (Array.isArray(selectedIncompleteJob) &&
+                          selectedIncompleteJob.some((inc) => Number(inc.value) === Number(j.value))) ||
+                        (Array.isArray(editData?.calc_json?.selected_incomplete_jobs) &&
+                          editData.calc_json.selected_incomplete_jobs.some((inc) => Number(inc.value) === Number(j.value)));
+                      const isAlreadyInBilling = [
+                        "draft",
+                        "submitted for approval",
+                        "pending manager approval",
+                        "approved",
+                        "sent to credit control",
+                        "pending credit control approval",
+                        "billed",
+                        "invoiced",
+                      ].includes(billingStatus);
+                      return !isAlreadyInBilling || isSameAsEditing;
+                    });
 
                     const tableData = filteredTableJobs.map((j, idx) => {
                       const r = j.raw_job || {};
@@ -2760,13 +2906,17 @@ export const SubmitBilling = () => {
                         _isIncomplete: j._isIncomplete,
                         client_name: r.client_name || "-",
                         service_name: r.service_name || "-",
-                        engagement_model:
-                          r.engagement_model_name ||
-                          r.engagement_model ||
-                          (activeEngagementsList.length > 0
-                            ? activeEngagementsList.map((m) => m?.label || m?.value).filter(Boolean).join(", ")
-                            : selectedEngData?.engagement_model) ||
-                          "-",
+                        engagement_model: (() => {
+                          const raw = r.engagement_model_name || r.engagement_model;
+                          if (!raw) return "-";
+                          const map = {
+                            percentage_model: "Percentage Model",
+                            fte_dedicated_staffing: "FTE / Dedicated Staffing",
+                            adhoc_payg_hourly: "Adhoc / PAYG Hourly",
+                            customised_pricing: "Customised Pricing",
+                          };
+                          return map[String(raw).toLowerCase()] || raw;
+                        })(),
                         job_id_label: r.job_code_id || j.label || "-",
                         hours,
                         billing_period: r.period_type || "-",
@@ -2937,7 +3087,7 @@ export const SubmitBilling = () => {
                     return (
                       <div className="mt-2">
                         <BillingDatatable
-                          title={`Customer Jobs (${checkedJobIds.length} selected)`}
+                          title={`Completed Jobs (${checkedJobIds.length} selected)`}
                           columns={summaryColumns}
                           data={tableData}
                           filter={false}
@@ -2951,6 +3101,219 @@ export const SubmitBilling = () => {
                             setJobTableRowsPerPage(perPage);
                           }}
                           noDataText={loadingJobs ? "Loading jobs..." : "No completed jobs found for this customer"}
+                        />
+                      </div>
+                    );
+                  })()}
+
+                  {/* Incomplete Jobs Table */}
+                  {(() => {
+                    const selectedServiceIds = filterServices.map((s) => String(s.value));
+                    const incompleteFilteredJobs = (
+                      selectedServiceIds.length > 0
+                        ? tableJobs.filter((j) => {
+                          const sId = String(j.service_id ?? j.raw_job?.service_id ?? "");
+                          return selectedServiceIds.includes(sId);
+                        })
+                        : tableJobs
+                    ).filter((j) => {
+                      if (!j._isIncomplete) return false;
+                      const billingStatus = String(j.raw_job?.existing_billing_status || "").trim().toLowerCase();
+                      const isSameAsEditing =
+                        (editData?.job_id && Number(editData.job_id) === Number(j.value)) ||
+                        (Array.isArray(selectedIncompleteJob) &&
+                          selectedIncompleteJob.some((inc) => Number(inc.value) === Number(j.value))) ||
+                        (Array.isArray(editData?.calc_json?.selected_incomplete_jobs) &&
+                          editData.calc_json.selected_incomplete_jobs.some((inc) => Number(inc.value) === Number(j.value)));
+                      const isAlreadyInBilling = [
+                        "draft",
+                        "submitted for approval",
+                        "pending manager approval",
+                        "approved",
+                        "sent to credit control",
+                        "pending credit control approval",
+                        "billed",
+                        "invoiced",
+                      ].includes(billingStatus);
+                      return !isAlreadyInBilling || isSameAsEditing;
+                    });
+
+                    if (incompleteFilteredJobs.length === 0) return null;
+
+                    const incompleteTableData = incompleteFilteredJobs.map((j, idx) => {
+                      const r = j.raw_job || {};
+                      const hours = j.budgeted_hours ?? r.budgeted_hours ?? r.total_hours ?? "-";
+                      const statusLabel = r.status_name || "Incomplete";
+                      return {
+                        id: `${j.value}-inc-${idx}`,
+                        job_value: j.value,
+                        raw_job: r,
+                        _jobObj: j,
+                        client_name: r.client_name || "-",
+                        service_name: r.service_name || "-",
+                        engagement_model: (() => {
+                          const raw = r.engagement_model_name || r.engagement_model;
+                          if (!raw) return "-";
+                          const map = {
+                            percentage_model: "Percentage Model",
+                            fte_dedicated_staffing: "FTE / Dedicated Staffing",
+                            adhoc_payg_hourly: "Adhoc / PAYG Hourly",
+                            customised_pricing: "Customised Pricing",
+                          };
+                          return map[String(raw).toLowerCase()] || raw;
+                        })(),
+                        job_id_label: r.job_code_id || j.label || "-",
+                        hours,
+                        billing_period: r.period_type || "-",
+                        period_date: r.period_date || "-",
+                        status_label: statusLabel,
+                        existing_billing_status: r.existing_billing_status || null,
+                      };
+                    });
+
+                    const incompleteIds = incompleteTableData.map((r) => r.job_value);
+                    const isAllIncompleteSelected =
+                      incompleteIds.length > 0 &&
+                      incompleteIds.every((id) => checkedJobIds.includes(id));
+
+                    const incompleteColumns = [
+                      {
+                        name: (
+                          <input
+                            type="checkbox"
+                            className="form-check-input"
+                            checked={isAllIncompleteSelected}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setCheckedJobIds((prev) => Array.from(new Set([...prev, ...incompleteIds])));
+                              } else {
+                                setCheckedJobIds((prev) => prev.filter((id) => !incompleteIds.includes(id)));
+                              }
+                            }}
+                            title="Select All Incomplete Jobs"
+                          />
+                        ),
+                        width: "50px",
+                        sortable: false,
+                        cell: (row) => (
+                          <input
+                            type="checkbox"
+                            className="form-check-input"
+                            checked={checkedJobIds.includes(row.job_value)}
+                            onChange={() =>
+                              setCheckedJobIds((prev) =>
+                                prev.includes(row.job_value)
+                                  ? prev.filter((id) => id !== row.job_value)
+                                  : [...prev, row.job_value]
+                              )
+                            }
+                          />
+                        ),
+                      },
+                      { name: "Client Name", selector: (row) => row.client_name, sortable: true, minWidth: "150px", wrap: true },
+                      { name: "Job ID", selector: (row) => row.job_id_label, sortable: true, minWidth: "180px", wrap: true },
+                      { name: "Service", selector: (row) => row.service_name, sortable: true, minWidth: "140px", wrap: true },
+                      { name: "Engagement Model", selector: (row) => row.engagement_model, sortable: true, minWidth: "160px", wrap: true },
+                      {
+                        name: "Budgeted Hours",
+                        selector: (row) => row.hours,
+                        sortable: true,
+                        minWidth: "175px",
+                        cell: (row) => {
+                          const raw =
+                            row.hours !== undefined && row.hours !== null && row.hours !== "-"
+                              ? String(row.hours)
+                              : "00:00";
+                          const parts = raw.split(":");
+                          const hrs = (parts[0] ?? "").replace(/\D/g, "").slice(0, 3);
+                          const mins = (parts[1] ?? "").replace(/\D/g, "").slice(0, 2);
+                          const updateHM = (newH, newM) => {
+                            const hVal = newH.replace(/\D/g, "").slice(0, 3);
+                            let mVal = newM.replace(/\D/g, "").slice(0, 2);
+                            if (Number(mVal) > 59) mVal = "59";
+                            const newHours = `${hVal}:${mVal}`;
+                            editedBudgetedHoursRef.current[Number(row.job_value)] = newHours;
+                            const updateItem = (item) =>
+                              Number(item.value) === Number(row.job_value)
+                                ? {
+                                    ...item,
+                                    budgeted_hours: newHours,
+                                    raw_job: item.raw_job
+                                      ? { ...item.raw_job, budgeted_hours: newHours, total_hours: newHours }
+                                      : item.raw_job,
+                                  }
+                                : item;
+                            setTableJobs((prev) => prev.map(updateItem));
+                            setSelectedJob((prev) => (Array.isArray(prev) ? prev.map(updateItem) : prev));
+                            setSelectedIncompleteJob((prev) => (Array.isArray(prev) ? prev.map(updateItem) : prev));
+                          };
+                          const handleBlurHM = () => {
+                            const hVal = hrs || "00";
+                            const mVal = (mins || "00").padStart(2, "0");
+                            updateHM(hVal, mVal);
+                          };
+                          return (
+                            <div className="d-flex align-items-center gap-1">
+                              <div className="input-group input-group-sm" style={{ width: "74px" }}>
+                                <input
+                                  type="text"
+                                  className="form-control text-center px-1"
+                                  value={hrs}
+                                  onChange={(e) => updateHM(e.target.value, mins)}
+                                  onBlur={handleBlurHM}
+                                  placeholder="00"
+                                />
+                                <span className="input-group-text px-1 fw-semibold" style={{ fontSize: "11px" }}>H</span>
+                              </div>
+                              <div className="input-group input-group-sm" style={{ width: "74px" }}>
+                                <input
+                                  type="text"
+                                  className="form-control text-center px-1"
+                                  value={mins}
+                                  onChange={(e) => updateHM(hrs, e.target.value)}
+                                  onBlur={handleBlurHM}
+                                  placeholder="00"
+                                />
+                                <span className="input-group-text px-1 fw-semibold" style={{ fontSize: "11px" }}>M</span>
+                              </div>
+                            </div>
+                          );
+                        },
+                      },
+                      { name: "Billing Period", selector: (row) => row.billing_period, sortable: true, minWidth: "120px", wrap: true },
+                      { name: "Period Date", selector: (row) => row.period_date, sortable: true, minWidth: "140px", wrap: true },
+                      { name: "Status", selector: (row) => row.status_label, sortable: true, minWidth: "130px", wrap: true },
+                      {
+                        name: "Action",
+                        minWidth: "140px",
+                        cell: (row) => {
+                          const hasCreditNote = Boolean(draftCreditNotes[row.job_value]);
+                          return (
+                            <button
+                              type="button"
+                              className={`btn btn-sm fw-semibold ${hasCreditNote ? "btn-info text-white" : "btn-outline-info"}`}
+                              style={{ fontSize: "12px", whiteSpace: "nowrap" }}
+                              onClick={() => openCreditNoteModal(row)}
+                            >
+                              {hasCreditNote ? "Credit Note ✓" : "Credit Note"}
+                            </button>
+                          );
+                        },
+                      },
+                    ];
+
+                    return (
+                      <div className="mt-4">
+                        <BillingDatatable
+                          title={`Incomplete Jobs (${incompleteTableData.length})`}
+                          columns={incompleteColumns}
+                          data={incompleteTableData}
+                          filter={false}
+                          pagination={true}
+                          showExportButtons={false}
+                          dense={true}
+                          includeSno={true}
+                          noDataText="No incomplete jobs selected"
                         />
                       </div>
                     );
@@ -3801,6 +4164,82 @@ export const SubmitBilling = () => {
           </div>
         </div>
       </div>
+
+      {/* Credit Note Modal */}
+      {creditNoteModalJob && (
+        <div
+          className="modal fade show d-block"
+          tabIndex="-1"
+          style={{ backgroundColor: "rgba(0,0,0,0.5)", zIndex: 1055 }}
+        >
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content border-0 shadow">
+              <div className="modal-header bg-light">
+                <h5 className="modal-title fw-bold">Add Credit Note</h5>
+                <button
+                  type="button"
+                  className="btn-close"
+                  onClick={() => setCreditNoteModalJob(null)}
+                  disabled={submittingCreditNote}
+                />
+              </div>
+              <form onSubmit={handleCreateCreditNote}>
+                <div className="modal-body">
+                  <div className="mb-3 p-2 bg-light rounded border" style={{ fontSize: "13px" }}>
+                    <div><strong>Job ID:</strong> {creditNoteModalJob.job_id_label}</div>
+                    <div><strong>Client:</strong> {creditNoteModalJob.client_name}</div>
+                    <div><strong>Service:</strong> {creditNoteModalJob.service_name}</div>
+                    <div><strong>Engagement Model:</strong> {creditNoteModalJob.engagement_model}</div>
+                  </div>
+                  <div className="row g-3">
+                    <div className="col-12">
+                      <label className="form-label fw-semibold">Credit Amount (£)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="form-control"
+                        placeholder="0.00"
+                        value={creditNoteAmount}
+                        onChange={(e) => setCreditNoteAmount(e.target.value)}
+                      />
+                    </div>
+                    <div className="col-12">
+                      <label className="form-label fw-semibold">
+                        Reason (Optional)
+                      </label>
+                      <textarea
+                        className="form-control"
+                        rows="4"
+                        placeholder="Enter reason..."
+                        value={creditNoteReason}
+                        onChange={(e) => setCreditNoteReason(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="modal-footer">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setCreditNoteModalJob(null)}
+                    disabled={submittingCreditNote}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-info text-white fw-semibold"
+                    disabled={submittingCreditNote}
+                  >
+                    {submittingCreditNote ? "Adding..." : "Add Credit Note"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

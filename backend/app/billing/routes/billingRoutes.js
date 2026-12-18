@@ -26,6 +26,9 @@ router.get('/getTimesheetContributors', verifyToken, billingController.getTimesh
 // Submit Billing API (Creates submission + revenue split contributors)
 router.post('/submitBilling', verifyToken, billingController.submitBilling);
 
+// Credit Note API
+router.post('/createCreditNote', verifyToken, billingController.createCreditNote);
+
 // Approvals APIs
 router.post('/getSubmissionsForApprovals', verifyToken, billingController.getSubmissionsForApprovals);
 router.get('/getSubmissionsForApprovals', verifyToken, billingController.getSubmissionsForApprovals);

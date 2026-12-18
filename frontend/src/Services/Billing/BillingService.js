@@ -50,6 +50,17 @@ export async function getJobsBilling(data, token) {
   }
 }
 
+export async function createCreditNoteBilling(data, token) {
+  try {
+    const res = await axios.post(`${Config.base_url}billing/createCreditNote`, data, {
+      headers: header(token),
+    });
+    return res?.data;
+  } catch (err) {
+    return err?.response?.data || { status: false, message: err.message };
+  }
+}
+
 
 // 8.1 Get Timesheet Contributors (Staff who logged timesheets on Customer + Client + Service)
 export async function getTimesheetContributorsBilling(data, token) {

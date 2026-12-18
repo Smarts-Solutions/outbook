@@ -280,7 +280,7 @@ const submitBilling = async (req, res) => {
 const getSubmissionsForApprovals = async (req, res) => {
     try {
         const staffUserId = req.body?.StaffUserId || req.userId || req.user?.id || null;
-        const status = req.body?.status || req.query?.status || 'Pending Manager Approval';
+        const status = req.body?.status || req.query?.status || 'Submitted for Approval';
 
         const result = await billingModel.getSubmissionsForApprovals(staffUserId, status);
         if (!result.status) {
@@ -561,6 +561,44 @@ const updateCreditControlRemark = async (req, res) => {
     }
 };
 
+const createCreditNote = async (req, res) => {
+    try {
+        const {
+            customer_id,
+            client_id,
+            job_id,
+            job_code_id,
+            service_id,
+            engagement_model,
+            credit_amount,
+            credit_hours,
+            reason
+        } = req.body;
+
+        if (!customer_id || !job_id) {
+            return res.status(400).json({ status: false, message: 'customer_id and job_id are required' });
+        }
+
+        const created_by = req.user?.id || req.body?.StaffUserId || null;
+        const result = await billingModel.createCreditNote({
+            customer_id,
+            client_id,
+            job_id,
+            job_code_id,
+            service_id,
+            engagement_model,
+            credit_amount,
+            credit_hours,
+            reason: String(reason).trim(),
+            created_by
+        });
+        return res.status(200).json(result);
+    } catch (error) {
+        console.error('Error in createCreditNote controller:', error);
+        return res.status(500).json({ status: false, message: error.message });
+    }
+};
+
 module.exports = {
     getActiveCustomers,
     getActiveClients,
@@ -581,5 +619,6 @@ module.exports = {
     updateCreditControlRemark,
     recordInvoicePayment,
     checkApproverAccess,
-    getBillingDashboardMetrics
+    getBillingDashboardMetrics,
+    createCreditNote
 };

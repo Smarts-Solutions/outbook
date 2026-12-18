@@ -498,7 +498,7 @@ const BillingApprovals = () => {
       name: (() => {
         const pendingRows = submissions.filter((s) => {
           const st = (s.status || "").toLowerCase();
-          return st === "pending manager approval" || st === "pending";
+          return (st === "submitted for approval" || st === "Submitted for Approval") || st === "pending";
         });
         return (
           <input
@@ -525,7 +525,7 @@ const BillingApprovals = () => {
       button: true,
       cell: (row) => {
         const st = (row.status || "").toLowerCase();
-        const isPending = st === "pending manager approval" || st === "pending";
+        const isPending = (st === "submitted for approval" || st === "Submitted for Approval") || st === "pending";
         if (!isPending) return null;
         return (
           <input
@@ -799,12 +799,27 @@ const BillingApprovals = () => {
     },
     {
       name: "Status",
-      selector: (row) => row.status,
+      selector: (row) => {
+        const st = (row.status || "").toLowerCase().trim();
+        if (st === "draft") return "Draft";
+        if (st === "submit" || st === "submitted" || st === "submitted for approval" || st === "pending") return "Submit";
+        if (st === "approved" || st === "sent to credit control" || st === "pending credit control approval") return "Approved";
+        if (st === "return" || st === "returned" || st === "rejected") return "Returned";
+        if (st === "billed" || st === "invoiced") return "Billed";
+        return row.status || "Submit";
+      },
       sortable: true,
-      minWidth: "260px",
-      cell: (row) => (
-        <span className="text-dark">{row.status || "Pending Manager Approval"}</span>
-      ),
+      minWidth: "160px",
+      cell: (row) => {
+        const st = (row.status || "").toLowerCase().trim();
+        let label = row.status || "Submit";
+        if (st === "draft") label = "Draft";
+        else if (st === "submit" || st === "submitted" || st === "submitted for approval" || st === "pending") label = "Submit";
+        else if (st === "approved" || st === "sent to credit control" || st === "pending credit control approval") label = "Approved";
+        else if (st === "return" || st === "returned" || st === "rejected") label = "Returned";
+        else if (st === "billed" || st === "invoiced") label = "Billed";
+        return <span className="text-dark fw-medium">{label}</span>;
+      },
     },
     {
       name: "Action",
@@ -991,7 +1006,7 @@ const BillingApprovals = () => {
                 2) When Pending Manager Approval: visible to Manager/Admin with management rights
                 3) When Returned: ONLY visible to the user who submitted the bill (isSubmitter), or Admin */}
             {((row.status === "Draft" && (isSubmitter || isAdmin)) ||
-              (canManage && row.status === "Pending Manager Approval") ||
+              (canManage && (row.status === "Submitted for Approval" || row.status === "Submitted for Approval")) ||
               (row.status === "Returned" && (isSubmitter || isAdmin))) && (
                 <button
                   type="button"
@@ -1004,7 +1019,7 @@ const BillingApprovals = () => {
               )}
 
             {/* Manager Approve (Only when user has management rights and no rows are bulk-selected) */}
-            {canManage && row.status === "Pending Manager Approval" && selectedApprovalIds.length === 0 && (
+            {canManage && (row.status === "Submitted for Approval" || row.status === "Submitted for Approval") && selectedApprovalIds.length === 0 && (
               <button
                 type="button"
                 className="add-icon rounded-pills"
@@ -1016,7 +1031,7 @@ const BillingApprovals = () => {
             )}
 
             {/* Return / Revert for correction with message (Only when user has management rights and no rows are bulk-selected) */}
-            {canManage && row.status === "Pending Manager Approval" && selectedApprovalIds.length === 0 && (
+            {canManage && (row.status === "Submitted for Approval" || row.status === "Submitted for Approval") && selectedApprovalIds.length === 0 && (
               <button
                 type="button"
                 className="delete-icon rounded-pills"
@@ -1066,10 +1081,10 @@ const BillingApprovals = () => {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-danger text-white d-flex align-items-center gap-2"
+                  className="btn btn-outline-danger rounded-pill d-flex align-items-center gap-2"
                   onClick={handleRejectSelected}
                 >
-                  <RotateCcw size={16} /> Reject Selected ({selectedApprovalIds.length})
+                  <RotateCcw size={16} /> Return Selected ({selectedApprovalIds.length})
                 </button>
               </div>
             )}
@@ -1080,7 +1095,7 @@ const BillingApprovals = () => {
             columns={approvalsColumns}
             data={statusFilter === "all" ? submissions : submissions.filter(s => {
               const st = (s.status || "").toLowerCase();
-              if (statusFilter === "pending") return st === "pending manager approval" || st === "pending";
+              if (statusFilter === "pending") return (st === "submitted for approval" || st === "Submitted for Approval") || st === "pending";
               if (statusFilter === "approved") return st.includes("approved") || st.includes("credit control");
               if (statusFilter === "returned") return st.includes("return");
               return true;
@@ -1153,17 +1168,20 @@ const BillingApprovals = () => {
               return (
                 <div className="mb-3">
                   <h6 className="fw-bold text-dark mb-2 fs-14">Jobs Breakdown</h6>
-                  <div className="table-responsive rounded border" style={{ maxHeight: "265px", overflowY: "auto" }}>
-                    <table className="table table-sm align-middle mb-0" style={{ fontSize: "12.5px" }}>
+                  <div className="table-responsive rounded border" style={{ maxHeight: "280px", overflowY: "auto", overflowX: "auto" }}>
+                    <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: "12.5px", minWidth: "950px" }}>
                       <thead style={{ backgroundColor: "#f1f5f9", position: "sticky", top: 0, zIndex: 1 }}>
                         <tr>
-                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Client Name</th>
-                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Service Name</th>
-                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Job ID</th>
-                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Budgeted Hours</th>
-                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Billing Period</th>
-                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Period Date</th>
-                          <th className="py-2 px-2 text-secondary text-uppercase" style={{ fontSize: "11px" }}>Status</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Client Name</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Service Name</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Job ID</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Engagement Model</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Budgeted Hours</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Billing Period</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Period Date</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Status</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Credit Note (£)</th>
+                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Credit Reason</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1171,18 +1189,33 @@ const BillingApprovals = () => {
                           const r = j.raw_job || {};
                           const hrs = j.budgeted_hours ?? r.total_hours ?? r.budgeted_hours ?? "—";
                           const statusTxt = r.status_name || (j._isIncomplete ? "Incomplete" : "Completed");
+                          const rawEm = r.engagement_model_name || r.engagement_model || "";
+                          const emMap = {
+                            percentage_model: "Percentage Model",
+                            fte_dedicated_staffing: "FTE / Dedicated Staffing",
+                            adhoc_payg_hourly: "Adhoc / PAYG Hourly",
+                            customised_pricing: "Customised Pricing",
+                          };
+                          const emLabel = emMap[String(rawEm).toLowerCase()] || rawEm || "—";
                           return (
                             <tr key={`${j.value || idx}-${j._isIncomplete ? "inc" : "cmp"}`}>
-                              <td className="px-2 py-2">{r.client_name || viewDetailsModal.client_name || "—"}</td>
-                              <td className="px-2 py-2">{r.service_name || viewDetailsModal.service_name || "—"}</td>
-                              <td className="px-2 py-2 fw-medium">{r.job_code_id || j.label || "—"}</td>
-                              <td className="px-2 py-2 fw-semibold">{hrs}</td>
-                              <td className="px-2 py-2">{billingPeriod}</td>
-                              <td className="px-2 py-2">{periodDate}</td>
-                              <td className="px-2 py-2">
+                              <td className="px-3 py-2">{r.client_name || viewDetailsModal.client_name || "—"}</td>
+                              <td className="px-3 py-2">{r.service_name || viewDetailsModal.service_name || "—"}</td>
+                              <td className="px-3 py-2 fw-medium" style={{ whiteSpace: "nowrap" }}>{r.job_code_id || j.label || "—"}</td>
+                              <td className="px-3 py-2" style={{ whiteSpace: "nowrap" }}>{emLabel}</td>
+                              <td className="px-3 py-2 fw-semibold" style={{ whiteSpace: "nowrap" }}>{hrs}</td>
+                              <td className="px-3 py-2" style={{ whiteSpace: "nowrap" }}>{billingPeriod}</td>
+                              <td className="px-3 py-2" style={{ whiteSpace: "nowrap" }}>{periodDate}</td>
+                              <td className="px-3 py-2" style={{ whiteSpace: "nowrap" }}>
                                 <span className={`badge ${j._isIncomplete ? "bg-warning text-dark" : "bg-success text-white"}`} style={{ fontSize: "11px" }}>
                                   {statusTxt}
                                 </span>
+                              </td>
+                              <td className="px-3 py-2 fw-semibold" style={{ whiteSpace: "nowrap" }}>
+                                {j.credit_note ? `£${Number(j.credit_note.credit_amount || 0).toFixed(2)}` : "—"}
+                              </td>
+                              <td className="px-3 py-2" style={{ minWidth: "150px" }}>
+                                {j.credit_note?.reason || "—"}
                               </td>
                             </tr>
                           );

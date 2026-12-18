@@ -10,8 +10,10 @@ const BillingDashboard = () => {
   const navigate = useNavigate();
 
   const [metrics, setMetrics] = useState({
+    totalDraft: 0,
     totalSubmitted: 0,
     totalApproved: 0,
+    totalBilled: 0,
     pendingCreditControl: 0,
     totalReturned: 0,
   });
@@ -42,16 +44,20 @@ const BillingDashboard = () => {
         // Fetch live metrics from database
         const metricsRes = await getBillingDashboardMetricsApi(payload, token);
         let mData = {
+          totalDraft: 0,
           totalSubmitted: 0,
           totalApproved: 0,
+          totalBilled: 0,
           pendingCreditControl: 0,
           totalReturned: 0,
         };
 
         if (metricsRes && metricsRes.status && metricsRes.data) {
           mData = {
+            totalDraft: metricsRes.data.totalDraft || 0,
             totalSubmitted: metricsRes.data.totalSubmitted || 0,
             totalApproved: metricsRes.data.totalApproved || 0,
+            totalBilled: metricsRes.data.totalBilled || 0,
             pendingCreditControl: metricsRes.data.pendingCreditControl || 0,
             totalReturned: metricsRes.data.totalReturned || 0,
           };
@@ -65,7 +71,7 @@ const BillingDashboard = () => {
               const st = (item.status || "").toLowerCase();
               if (st.includes("return")) {
                 mData.totalReturned += 1;
-              } else if (st === "pending credit control approval") {
+              } else if (st === "sent to credit control" || st === "pending credit control approval") {
                 mData.pendingCreditControl += 1;
                 mData.totalApproved += 1;
               } else if (st.includes("approved") || st === "invoiced") {
@@ -102,11 +108,11 @@ const BillingDashboard = () => {
                   <div className="row d-flex justify-content-center">
                     <div className="col-12">
                       <p className="text-dark mb-1 font-weight-semibold">
-                        SUBMITTED BILLS
+                        DRAFT BILLS
                       </p>
                     </div>
                     <div className="col-12 d-flex align-items-center justify-content-between">
-                      <h3 className="my-4">{metrics.totalSubmitted}</h3>
+                      <h3 className="my-4">{metrics.totalDraft ?? 0}</h3>
                       <img
                         className="dashboad-img"
                         src="/assets/images/dashboards/time-management.png"
@@ -129,11 +135,11 @@ const BillingDashboard = () => {
                   <div className="row d-flex justify-content-center">
                     <div className="col-12">
                       <p className="text-dark mb-1 font-weight-semibold">
-                        APPROVED BILLS
+                        SUBMITTED BILLS
                       </p>
                     </div>
                     <div className="col-12 d-flex align-items-center justify-content-between">
-                      <h3 className="my-4 text-success">{metrics.totalApproved}</h3>
+                      <h3 className="my-4 text-success">{metrics.totalSubmitted ?? 0}</h3>
                       <img
                         className="dashboad-img"
                         src="/assets/images/dashboards/handshake.png"
@@ -156,11 +162,11 @@ const BillingDashboard = () => {
                   <div className="row d-flex justify-content-center">
                     <div className="col-12">
                       <p className="text-dark mb-1 font-weight-semibold">
-                        IN CREDIT CONTROL
+                        APPROVED BILLS
                       </p>
                     </div>
                     <div className="col-12 d-flex align-items-center justify-content-between">
-                      <h3 className="my-4 text-primary">{metrics.pendingCreditControl}</h3>
+                      <h3 className="my-4 text-primary">{metrics.totalApproved ?? 0}</h3>
                       <img
                         className="dashboad-img"
                         src="/assets/images/dashboards/pending.png"
@@ -183,11 +189,11 @@ const BillingDashboard = () => {
                   <div className="row d-flex justify-content-center">
                     <div className="col-12">
                       <p className="text-dark mb-1 font-weight-semibold">
-                        RETURNED BILLS
+                        BILLED
                       </p>
                     </div>
                     <div className="col-12 d-flex align-items-center justify-content-between">
-                      <h3 className="my-4 text-danger">{metrics.totalReturned}</h3>
+                      <h3 className="my-4 text-danger">{metrics.totalBilled ?? 0}</h3>
                       <img
                         className="dashboad-img"
                         src="/assets/images/dashboards/suitcase.png"

@@ -130,6 +130,7 @@ export const BillingHeader = ({ activeTab }) => {
           const approvalsTotal = res.data.filter((s) => {
             const st = (s.status || "").toLowerCase();
             return (
+              st !== "sent to credit control" &&
               st !== "pending credit control approval" &&
               st !== "approved" &&
               st !== "invoiced"
@@ -139,7 +140,7 @@ export const BillingHeader = ({ activeTab }) => {
           // Credit control tab shows pending credit control / approved waiting for billing
           const creditPending = res.data.filter((s) => {
             const st = (s.status || "").toLowerCase();
-            return st === "pending credit control approval" || st === "approved";
+            return st === "sent to credit control" || st === "pending credit control approval" || st === "approved";
           }).length;
 
           setTabCounts({

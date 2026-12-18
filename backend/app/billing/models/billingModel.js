@@ -896,6 +896,7 @@ const formatJobForBilling = (job) => {
         job_type_id: job.job_type_id,
         job_type_name: job.job_type_name || '-',
         job_code_id: job.job_code_id || '-',
+        engagement_model: job.engagement_model || null,
         total_hours: job.total_hours || null,
         budgeted_hours: job.budgeted_hours || job.total_hours || null,
         status_type: job.status_type,
@@ -1524,7 +1525,7 @@ const submitBilling = async (payload, submittedByStaffId) => {
         } = payload;
 
         const isDraft = action === 'save' || payload.status === 'Draft';
-        const targetStatus = isDraft ? 'Draft' : 'Pending Manager Approval';
+        const targetStatus = isDraft ? 'Draft' : 'Submitted for Approval';
 
         const safeEngagementModel = engagement_model ? String(engagement_model).slice(0, 990) : '';
         const safeNomismaDescription = nomisma_description ? String(nomisma_description).slice(0, 990) : '';
@@ -1660,8 +1661,8 @@ const submitBilling = async (payload, submittedByStaffId) => {
 
             // Status calculation for edit/re-submit:
             // If action is 'save', status becomes 'Draft'
-            // If action is 'submit', status becomes 'Pending Manager Approval'
-            const newStatus = isDraft ? 'Draft' : 'Pending Manager Approval';
+            // If action is 'submit', status becomes 'Submitted for Approval'
+            const newStatus = isDraft ? 'Draft' : 'Submitted for Approval';
 
             const updateSubQuery = `
                 UPDATE billing_submissions SET
@@ -1875,7 +1876,7 @@ const submitBilling = async (payload, submittedByStaffId) => {
                 net_amount,
                 currency,
                 period_label,
-                status: 'Pending Manager Approval'
+                status: 'Submitted for Approval'
             }
         };
 
@@ -1917,7 +1918,7 @@ const getSubmissionsForApprovals = async (staffUserId, status = null) => {
                 bs.period_type,
                 bs.period_date,
                 bs.period_label,
-                bs.engagement_model,
+                COALESCE(NULLIF(j.engagement_model, ''), bs.engagement_model) AS engagement_model,
                 bs.calc_json,
                 bs.gross_amount,
                 bs.discount_pct,
@@ -1943,9 +1944,7 @@ const getSubmissionsForApprovals = async (staffUserId, status = null) => {
                 CONCAT(st_ret.first_name, ' ', st_ret.last_name) AS returned_by_name,
                 bs.returned_at,
                 bs.nomisma_bill_number,
-                bs.nomisma_bill_date,
-                bs.due_date,
-                bs.paid_date
+                bs.nomisma_bill_date
             FROM billing_submissions bs
             LEFT JOIN customers c ON bs.customer_id = c.id
             LEFT JOIN clients cl ON bs.client_id = cl.id
@@ -1956,6 +1955,7 @@ const getSubmissionsForApprovals = async (staffUserId, status = null) => {
             LEFT JOIN staffs st_mgr ON bs.manager_id = st_mgr.id
             LEFT JOIN staffs st_ret ON bs.returned_by = st_ret.id
             WHERE 1 = 1
+              AND (bs.record_type IS NULL OR bs.record_type != 'credit_note')
         `;
 
         const params = [];
@@ -2043,7 +2043,7 @@ const managerApproveSubmission = async (submissionId, managerUserId, ip = '') =>
             const isAdmin = ['SUPERADMIN', 'ADMIN', 'SUPER ADMIN'].includes(role) || Number(roleRows[0]?.role_id) === 1 || Number(roleRows[0]?.role_id) === 2;
 
             // Fetch IDs to be approved for logging
-            let selectPendingQuery = `SELECT bs.id FROM billing_submissions bs LEFT JOIN customers c ON bs.customer_id = c.id WHERE bs.status = 'Pending Manager Approval'`;
+            let selectPendingQuery = `SELECT bs.id FROM billing_submissions bs LEFT JOIN customers c ON bs.customer_id = c.id WHERE bs.status = 'Submitted for Approval'`;
             let selectPendingParams = [];
             if (!isAdmin) {
                 const subordinateStaffIds = await getSubordinateStaffIds(managerUserId);
@@ -2072,10 +2072,10 @@ const managerApproveSubmission = async (submissionId, managerUserId, ip = '') =>
             let allQuery = `
                 UPDATE billing_submissions bs
                 LEFT JOIN customers c ON bs.customer_id = c.id
-                SET bs.status = 'Pending Credit Control Approval',
+                SET bs.status = 'Sent to Credit Control',
                     bs.manager_approved_at = NOW(),
                     bs.manager_id = ?
-                WHERE bs.status = 'Pending Manager Approval'
+                WHERE bs.status = 'Submitted for Approval'
             `;
             const allParams = [managerUserId];
 
@@ -2133,10 +2133,10 @@ const managerApproveSubmission = async (submissionId, managerUserId, ip = '') =>
 
         const [result] = await pool.execute(
             `UPDATE billing_submissions 
-             SET status = 'Pending Credit Control Approval',
+             SET status = 'Sent to Credit Control',
                  manager_approved_at = NOW(),
                  manager_id = ?
-             WHERE id = ? AND status = 'Pending Manager Approval'`,
+             WHERE id = ? AND status = 'Submitted for Approval'`,
             [managerUserId, submissionId]
         );
 
@@ -2188,7 +2188,7 @@ const managerReturnSubmission = async (submissionId, managerUserId, returnNote, 
                  return_note = ?,
                  returned_by = ?,
                  returned_at = NOW()
-             WHERE id = ? AND status = 'Pending Manager Approval'`,
+             WHERE id = ? AND status = 'Submitted for Approval'`,
             [returnNote.trim(), managerUserId || null, submissionId]
         );
 
@@ -2223,7 +2223,7 @@ const managerReturnSubmission = async (submissionId, managerUserId, returnNote, 
                     bs.period_label,
                     bs.net_amount,
                     bs.currency,
-                    bs.engagement_model,
+                    COALESCE(NULLIF(j.engagement_model, ''), bs.engagement_model) AS engagement_model,
                     c.trading_name AS customer_name,
                     cl.trading_name AS client_name,
                     s.name AS service_name,
@@ -2410,7 +2410,7 @@ const managerRejectSubmission = async (submissionId, managerUserId, reason = '')
                  return_note = ?,
                  returned_by = ?,
                  returned_at = NOW()
-             WHERE id = ? AND status = 'Pending Manager Approval'`,
+             WHERE id = ? AND status = 'Submitted for Approval'`,
             [reason ? reason.trim() : 'Rejected by Manager', managerUserId, submissionId]
         );
 
@@ -2559,13 +2559,10 @@ const markSubmissionBilled = async (submissionId, staffUserId, billNumber, billD
              SET status = 'Invoiced',
                  nomisma_bill_number = ?,
                  nomisma_bill_date = ?,
-                 due_date = ?,
                  credit_control_remark = COALESCE(?, credit_control_remark),
-                 cc_approved_by = ?,
-                 cc_approved_at = NOW(),
                  updated_at = NOW()
-             WHERE id = ? AND status IN ('Pending Credit Control Approval', 'Approved')`,
-            [billNumber.trim(), billDate, calculatedDueDate, trimmedRemark, staffUserId, submissionId]
+             WHERE id = ? AND status IN ('Sent to Credit Control', 'Approved')`,
+            [billNumber.trim(), billDate, trimmedRemark, submissionId]
         );
 
         if (result.affectedRows === 0) {
@@ -2621,26 +2618,20 @@ const markSubmissionsBulkBilled = async (submissionIds, staffUserId, billNumber,
                      SET status = 'Invoiced',
                          nomisma_bill_number = ?,
                          nomisma_bill_date = ?,
-                         due_date = ?,
                          credit_control_remark = COALESCE(?, credit_control_remark),
-                         cc_approved_by = ?,
-                         cc_approved_at = NOW(),
                          updated_at = NOW()
-                     WHERE id IN (${placeholders}) AND status IN ('Pending Credit Control Approval', 'Approved')`;
-            params = [billNumber.trim(), billDate, calculatedDueDate, trimmedRemark, staffUserId, ...submissionIds];
+                     WHERE id IN (${placeholders}) AND status IN ('Sent to Credit Control', 'Approved')`;
+            params = [billNumber.trim(), billDate, trimmedRemark, ...submissionIds];
         } else {
             // Auto-generate INV-<id> for each if common billNumber is blank
             query = `UPDATE billing_submissions 
                      SET status = 'Invoiced',
                          nomisma_bill_number = CONCAT('INV-', id),
                          nomisma_bill_date = ?,
-                         due_date = ?,
                          credit_control_remark = COALESCE(?, credit_control_remark),
-                         cc_approved_by = ?,
-                         cc_approved_at = NOW(),
                          updated_at = NOW()
-                     WHERE id IN (${placeholders}) AND status IN ('Pending Credit Control Approval', 'Approved')`;
-            params = [billDate, calculatedDueDate, trimmedRemark, staffUserId, ...submissionIds];
+                     WHERE id IN (${placeholders}) AND status IN ('Sent to Credit Control', 'Approved')`;
+            params = [billDate, trimmedRemark, ...submissionIds];
         }
 
         const [result] = await pool.execute(query, params);
@@ -2690,7 +2681,7 @@ const updateCreditControlRemark = async (submissionId, remark, staffUserId = nul
             `UPDATE billing_submissions
              SET credit_control_remark = ?,
                  updated_at = NOW()
-             WHERE id = ? AND status IN ('Pending Credit Control Approval', 'Approved')`,
+             WHERE id = ? AND status IN ('Sent to Credit Control', 'Approved')`,
             [trimmedRemark || null, submissionId]
         );
 
@@ -2859,15 +2850,17 @@ const getBillingDashboardMetrics = async (staffUserId) => {
 
         const query = `
             SELECT 
-                COUNT(*) AS total_submitted,
-                SUM(CASE WHEN bs.status IN ('Pending Credit Control Approval', 'Approved', 'Invoiced') THEN 1 ELSE 0 END) AS total_approved,
-                SUM(CASE WHEN bs.status = 'Pending Credit Control Approval' THEN 1 ELSE 0 END) AS pending_credit_control,
+                SUM(CASE WHEN bs.status = 'Draft' THEN 1 ELSE 0 END) AS total_draft,
+                SUM(CASE WHEN bs.status IN ('Submitted for Approval', 'Pending Manager Approval') THEN 1 ELSE 0 END) AS total_submitted,
+                SUM(CASE WHEN bs.status IN ('Sent to Credit Control', 'Pending Credit Control Approval', 'Approved') THEN 1 ELSE 0 END) AS total_approved,
+                SUM(CASE WHEN bs.status IN ('Billed', 'Invoiced') THEN 1 ELSE 0 END) AS total_billed,
+                SUM(CASE WHEN bs.status = 'Sent to Credit Control' THEN 1 ELSE 0 END) AS pending_credit_control,
                 SUM(CASE WHEN bs.status = 'Returned' THEN 1 ELSE 0 END) AS total_returned,
-                SUM(CASE WHEN bs.status = 'Pending Manager Approval' THEN 1 ELSE 0 END) AS pending_manager_approval,
-                SUM(CASE WHEN bs.status = 'Invoiced' THEN 1 ELSE 0 END) AS total_invoiced
+                SUM(CASE WHEN bs.status = 'Submitted for Approval' THEN 1 ELSE 0 END) AS pending_manager_approval,
+                SUM(CASE WHEN bs.status IN ('Billed', 'Invoiced') THEN 1 ELSE 0 END) AS total_invoiced
             FROM billing_submissions bs
             LEFT JOIN customers c ON bs.customer_id = c.id
-            WHERE ${baseWhere}
+            WHERE ${baseWhere} AND (bs.record_type IS NULL OR bs.record_type != 'credit_note')
         `;
 
         const [rows] = await pool.execute(query, params);
@@ -2876,8 +2869,10 @@ const getBillingDashboardMetrics = async (staffUserId) => {
         return {
             status: true,
             data: {
+                totalDraft: Number(data.total_draft) || 0,
                 totalSubmitted: Number(data.total_submitted) || 0,
                 totalApproved: Number(data.total_approved) || 0,
+                totalBilled: Number(data.total_billed) || 0,
                 pendingCreditControl: Number(data.pending_credit_control) || 0,
                 totalReturned: Number(data.total_returned) || 0,
                 pendingManagerApproval: Number(data.pending_manager_approval) || 0,
@@ -2886,6 +2881,58 @@ const getBillingDashboardMetrics = async (staffUserId) => {
         };
     } catch (error) {
         console.error('Error fetching billing dashboard metrics:', error);
+        return { status: false, message: error.message };
+    }
+};
+
+const createCreditNote = async (data) => {
+    try {
+        const {
+            customer_id,
+            client_id = null,
+            job_id,
+            job_code_id = null,
+            service_id = null,
+            engagement_model = null,
+            credit_amount = 0,
+            credit_hours = null,
+            reason = '',
+            created_by = null,
+        } = data;
+
+        const amt = Number(credit_amount) || 0;
+        const hrs = credit_hours !== null && credit_hours !== '' ? Number(credit_hours) : null;
+        const calcJson = JSON.stringify({
+            is_credit_note: true,
+            job_code_id,
+            credit_hours: hrs,
+        });
+
+        const [result] = await pool.execute(
+            `INSERT INTO billing_submissions
+                (customer_id, client_id, service_id, job_id, engagement_model, calc_json, gross_amount, net_amount, remark, status, record_type, submitted_by, submitted_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Credit Note', 'credit_note', ?, NOW())`,
+            [
+                customer_id,
+                client_id,
+                service_id,
+                job_id,
+                engagement_model,
+                calcJson,
+                amt,
+                amt,
+                reason,
+                created_by,
+            ]
+        );
+
+        return {
+            status: true,
+            message: 'Credit note created successfully',
+            data: { id: result.insertId }
+        };
+    } catch (error) {
+        console.error('Error creating credit note:', error);
         return { status: false, message: error.message };
     }
 };
@@ -2911,5 +2958,6 @@ module.exports = {
     updateCreditControlRemark,
     recordInvoicePayment,
     checkApproverAccess,
-    getBillingDashboardMetrics
+    getBillingDashboardMetrics,
+    createCreditNote
 };
