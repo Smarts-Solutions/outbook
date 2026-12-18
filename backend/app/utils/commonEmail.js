@@ -1,33 +1,46 @@
 let nodemailer = require("nodemailer");
 
+let sharedTransport = null;
+let sharedTransportKey = null;
+
+const getTransporter = () => {
+    const smtpHost = process.env.SMTP_HOST;
+    const smtpPort = process.env.SMTP_PORT;
+    const smtpUsername = process.env.SMTP_USERNAME;
+    const smtpPassword = process.env.SMTP_PASSWORD;
+
+    const configKey = `${smtpHost}:${smtpPort}:${smtpUsername}:${smtpPassword}`;
+    if (sharedTransport && sharedTransportKey === configKey) {
+        return { transport: sharedTransport, smtpUsername };
+    }
+
+    if (sharedTransport) {
+        sharedTransport.close();
+    }
+
+    sharedTransport = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: false, // STARTTLS
+        pool: true,
+        maxConnections: 2, // Stay under Outlook/M365's 3-concurrent-connection limit
+        maxMessages: 100,
+        auth: {
+            user: smtpUsername,
+            pass: smtpPassword,
+        },
+        tls: {
+            rejectUnauthorized: false,
+        },
+    });
+    sharedTransportKey = configKey;
+
+    return { transport: sharedTransport, smtpUsername };
+};
+
 const commonEmailWithReason = async (toEmail, subjectEmail, htmlEmail, cc = '', bcc = '', dynamic_attachment = "",filename = "") => {
     try {
-
-        
-
-        let smtpHost = process.env.SMTP_HOST;
-        let smtpPort = process.env.SMTP_PORT;
-        let smtpUsername = process.env.SMTP_USERNAME;
-        let smtpPassword = process.env.SMTP_PASSWORD;
-
-       
-        // console.log("SMTP Host:", smtpHost);
-        // console.log("SMTP Port:", smtpPort);
-        // console.log("smtp Username:", smtpUsername);
-        // console.log("smtp Password:", smtpPassword); 
-      
-        const transport = nodemailer.createTransport({
-            host: smtpHost,
-            port: smtpPort,
-            secure: false, // STARTTLS
-            auth: {
-                user: smtpUsername,
-                pass: smtpPassword,
-            },
-            tls: {
-                rejectUnauthorized: false,
-            },
-        });
+        const { transport, smtpUsername } = getTransporter();
 
 
         // Mail options
