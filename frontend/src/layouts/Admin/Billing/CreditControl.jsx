@@ -678,11 +678,35 @@ const CreditControl = () => {
       selector: (row) => row.engagement_model || row.model,
       sortable: true,
       minWidth: "170px",
-      cell: (row) => (
-        <div className="py-2">
-          {renderModelBadges(row.engagement_model || row.model)}
-        </div>
-      ),
+      cell: (row) => {
+        const jobModels = [
+          ...(Array.isArray(row.calc_json?.selected_jobs) ? row.calc_json.selected_jobs : []),
+          ...(Array.isArray(row.calc_json?.selected_incomplete_jobs) ? row.calc_json.selected_incomplete_jobs : []),
+        ]
+          .map((j) => j.engagement_model || j.raw_job?.engagement_model)
+          .filter(Boolean);
+        const fallbackModels = String(row.engagement_model || row.model || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const uniqueModels = Array.from(new Set(jobModels.length > 0 ? jobModels : fallbackModels));
+        const firstModel = uniqueModels[0] || row.engagement_model || row.model;
+        return (
+          <div className="py-2 d-flex flex-wrap align-items-center gap-1">
+            {renderModelBadges(firstModel)}
+            {uniqueModels.length > 1 && (
+              <span
+                className="badge bg-light text-primary border"
+                style={{ fontSize: "10.5px", cursor: "pointer" }}
+                title={uniqueModels.join(", ")}
+                onClick={() => setViewDetailsModal(row)}
+              >
+                +{uniqueModels.length - 1} more
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       name: "Account Manager",

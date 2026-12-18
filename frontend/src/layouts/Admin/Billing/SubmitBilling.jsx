@@ -387,7 +387,6 @@ export const SubmitBilling = () => {
     if (Array.isArray(calcMeta?.selected_services) && calcMeta.selected_services.length > 0) {
       setSelectedService(calcMeta.selected_services);
       setServicesList(calcMeta.selected_services);
-      setFilterServices(calcMeta.selected_services);
     } else if (editData.service_id) {
       const serviceObj = {
         value: editData.service_id,
@@ -395,7 +394,11 @@ export const SubmitBilling = () => {
       };
       setSelectedService([serviceObj]);
       setServicesList([serviceObj]);
-      setFilterServices([serviceObj]);
+    }
+    if (Array.isArray(calcMeta?.filter_services) && calcMeta.filter_services.length > 0) {
+      setFilterServices(calcMeta.filter_services);
+    } else {
+      setFilterServices([]);
     }
 
     // 4. Job & Incomplete Job
@@ -604,12 +607,36 @@ export const SubmitBilling = () => {
             }
           }
 
-          // Auto-select model or match editData engagement_model
-          if (editData && editData.engagement_model) {
-            const editModelNames = String(editData.engagement_model).toLowerCase();
+          // Auto-select model or match editData engagement_model + calc_json models
+          if (editData && (editData.engagement_model || editData.calc_json)) {
+            let parsedCalc = editData.calc_json;
+            if (typeof parsedCalc === "string") {
+              try { parsedCalc = JSON.parse(parsedCalc); } catch (e) { parsedCalc = null; }
+            }
+            const jobModelStrings = [
+              ...(Array.isArray(parsedCalc?.selected_jobs) ? parsedCalc.selected_jobs : []),
+              ...(Array.isArray(parsedCalc?.selected_incomplete_jobs) ? parsedCalc.selected_incomplete_jobs : []),
+            ]
+              .map((j) => j.engagement_model || j.raw_job?.engagement_model || "")
+              .filter(Boolean);
+            const calcKeys = [];
+            if (parsedCalc?.adhoc && (Number(parsedCalc.adhoc.hours) > 0 || Number(parsedCalc.adhoc.total) > 0)) calcKeys.push("adhoc");
+            if (parsedCalc?.fte && Number(parsedCalc.fte.total) > 0) calcKeys.push("fte");
+            if (parsedCalc?.percentage && Number(parsedCalc.percentage.total) > 0) calcKeys.push("percentage");
+            if (parsedCalc?.customised && (Number(parsedCalc.customised.count) > 0 || Number(parsedCalc.customised.total) > 0)) calcKeys.push("customised");
+
+            const editModelNames = [
+              String(editData.engagement_model || ""),
+              ...jobModelStrings,
+              ...calcKeys,
+            ]
+              .join(" ")
+              .toLowerCase();
+
             const matched = formatted.filter(f =>
               editModelNames.includes((f.value || '').toLowerCase()) ||
-              editModelNames.includes((f.model?.label || '').toLowerCase())
+              editModelNames.includes((f.model?.label || '').toLowerCase()) ||
+              editModelNames.includes((f.model_type || '').toLowerCase())
             );
             if (matched.length > 0) {
               setSelectedEngagement(matched);
@@ -2206,6 +2233,7 @@ export const SubmitBilling = () => {
         netAmount: netAmount,
         grandTotal: netAmount,
         selected_clients: Array.isArray(selectedClient) ? selectedClient.map((c) => ({ value: c.value, label: c.label, client_id: c.client_id || c.value })) : [],
+        filter_services: filterServices.map((s) => ({ value: s.value, label: s.label })),
         selected_services:
           filterServices.length > 0
             ? filterServices.map((s) => ({ value: s.value, label: s.label }))
@@ -2879,10 +2907,10 @@ export const SubmitBilling = () => {
                       const billingStatus = String(j.raw_job?.existing_billing_status || "").trim().toLowerCase();
                       const isSameAsEditing =
                         (editData?.job_id && Number(editData.job_id) === Number(j.value)) ||
-                        (Array.isArray(selectedIncompleteJob) &&
-                          selectedIncompleteJob.some((inc) => Number(inc.value) === Number(j.value))) ||
-                        (Array.isArray(editData?.calc_json?.selected_incomplete_jobs) &&
-                          editData.calc_json.selected_incomplete_jobs.some((inc) => Number(inc.value) === Number(j.value)));
+                        (Array.isArray(selectedJob) &&
+                          selectedJob.some((sel) => Number(sel.value) === Number(j.value))) ||
+                        (Array.isArray(editData?.calc_json?.selected_jobs) &&
+                          editData.calc_json.selected_jobs.some((sel) => Number(sel.value) === Number(j.value)));
                       const isAlreadyInBilling = [
                         "draft",
                         "submitted for approval",
@@ -3121,10 +3149,10 @@ export const SubmitBilling = () => {
                       const billingStatus = String(j.raw_job?.existing_billing_status || "").trim().toLowerCase();
                       const isSameAsEditing =
                         (editData?.job_id && Number(editData.job_id) === Number(j.value)) ||
-                        (Array.isArray(selectedIncompleteJob) &&
-                          selectedIncompleteJob.some((inc) => Number(inc.value) === Number(j.value))) ||
-                        (Array.isArray(editData?.calc_json?.selected_incomplete_jobs) &&
-                          editData.calc_json.selected_incomplete_jobs.some((inc) => Number(inc.value) === Number(j.value)));
+                        (Array.isArray(selectedJob) &&
+                          selectedJob.some((sel) => Number(sel.value) === Number(j.value))) ||
+                        (Array.isArray(editData?.calc_json?.selected_jobs) &&
+                          editData.calc_json.selected_jobs.some((sel) => Number(sel.value) === Number(j.value)));
                       const isAlreadyInBilling = [
                         "draft",
                         "submitted for approval",
