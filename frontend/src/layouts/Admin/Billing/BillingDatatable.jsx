@@ -245,14 +245,27 @@ const BillingDatatable = ({
             const r = job.raw_job || {};
             const cName = r.client_name || row.client_name;
             const sName = r.service_name || row.service_name;
+            const jobModel = job.engagement_model || r.engagement_model || row.engagement_model || "";
+            const jmLower = String(jobModel).toLowerCase();
+            const isAdhocJob = jmLower.includes("adhoc") || jmLower.includes("payg") || jmLower.includes("hourly");
+            const isFteJob = jmLower.includes("fte") || jmLower.includes("staffing");
+            const isPctJob = jmLower.includes("percentage");
+            const isCustomJob = jmLower.includes("custom");
+            const hasSpecificModel = isAdhocJob || isFteJob || isPctJob || isCustomJob;
+
             return {
               ...row,
               client_name: cName,
               service_name: sName,
               job_name: r.job_code_id || job.label || row.job_name,
+              engagement_model: jobModel || row.engagement_model,
               nomisma_description: null,
               calc_json: {
                 ...calc,
+                adhoc: hasSpecificModel ? (isAdhocJob ? calc.adhoc : null) : calc.adhoc,
+                fte: hasSpecificModel ? (isFteJob ? calc.fte : null) : calc.fte,
+                percentage: hasSpecificModel ? (isPctJob ? calc.percentage : null) : calc.percentage,
+                customised: hasSpecificModel ? (isCustomJob ? calc.customised : null) : calc.customised,
                 selected_clients: cName ? [{ label: cName }] : calc.selected_clients,
                 selected_services: sName ? [{ label: sName }] : calc.selected_services,
                 selected_jobs: [job],
