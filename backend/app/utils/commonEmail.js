@@ -38,41 +38,81 @@ const getTransporter = () => {
     return { transport: sharedTransport, smtpUsername };
 };
 
-const commonEmailWithReason = async (toEmail, subjectEmail, htmlEmail, cc = '', bcc = '', dynamic_attachment = "",filename = "") => {
-    try {
-        const { transport, smtpUsername } = getTransporter();
-
-
-        // Mail options
-        const mailOptions = {
-            from: smtpUsername,
-            to: toEmail,
-            cc: cc,
-            bcc: bcc,
-            subject: subjectEmail,
-            html: htmlEmail,
-            // attachments: [
-            //     {
-            //         filename: filename,
-            //         content: dynamic_attachment,
-            //     },
-            // ],
-        };
-
-        // Add attachment only if exists
-        if (dynamic_attachment && filename) {
-            mailOptions.attachments = [
-                {
-                    filename: filename,
-                    content: dynamic_attachment,
-                },
-            ];
+const resetTransporter = () => {
+    if (sharedTransport) {
+        try {
+            sharedTransport.close();
+        } catch (err) {
+            // ignore close errors on stale connections
         }
+        sharedTransport = null;
+        sharedTransportKey = null;
+    }
+};
 
-        const info = await transport.sendMail(mailOptions);
+const isStaleConnectionError = (error) => {
+    const responseCode = error?.responseCode;
+    const code = error?.code;
+    const msg = `${error?.response || ""} ${error?.message || ""}`.toLowerCase();
+    return (
+        responseCode === 421 ||
+        msg.includes("421 4.4.1") ||
+        msg.includes("connection timed out") ||
+        msg.includes("connection closed") ||
+        code === "ECONNECTION" ||
+        code === "ECONNRESET" ||
+        code === "ETIMEDOUT" ||
+        code === "ESOCKET"
+    );
+};
+
+const commonEmailWithReason = async (toEmail, subjectEmail, htmlEmail, cc = '', bcc = '', dynamic_attachment = "",filename = "") => {
+    // Mail options
+    const mailOptions = {
+        to: toEmail,
+        cc: cc,
+        bcc: bcc,
+        subject: subjectEmail,
+        html: htmlEmail,
+    };
+
+    // Add attachment only if exists
+    if (dynamic_attachment && filename) {
+        mailOptions.attachments = [
+            {
+                filename: filename,
+                content: dynamic_attachment,
+            },
+        ];
+    }
+
+    const attemptSend = async () => {
+        const { transport, smtpUsername } = getTransporter();
+        return transport.sendMail({
+            from: smtpUsername,
+            ...mailOptions,
+        });
+    };
+
+    try {
+        const info = await attemptSend();
         console.log("✅ Mail sent successfully:", info.messageId);
         return { success: true, reason: null };
     } catch (error) {
+        if (isStaleConnectionError(error)) {
+            console.warn("⚠️ SMTP connection timed out/closed. Resetting transporter and retrying once...");
+            resetTransporter();
+            try {
+                const retryInfo = await attemptSend();
+                console.log("✅ Mail sent successfully on retry:", retryInfo.messageId);
+                return { success: true, reason: null };
+            } catch (retryError) {
+                console.error("❌ Error sending email after retry:", retryError);
+                const reason = retryError?.response || retryError?.message || String(retryError);
+                return { success: false, reason };
+            }
+        }
+
         console.error("❌ Error sending email:", error);
         const reason = error?.response || error?.message || String(error);
         return { success: false, reason };

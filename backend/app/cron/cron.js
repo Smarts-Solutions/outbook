@@ -348,12 +348,12 @@ module.exports = (app) => {
  
 };
 
-  cron.schedule( "0 10 * * *", async () => {
-    trackCronStart("archiveCronLogs (0 10 * * *)");
+  cron.schedule( "30 10 * * *", async () => {
+    trackCronStart("archiveCronLogs (30 10 * * *)");
     try {
       await archiveCronLogs();
     } finally {
-      trackCronEnd("archiveCronLogs (0 10 * * *)");
+      trackCronEnd("archiveCronLogs (30 10 * * *)");
     }
   }, {
     timezone: "Europe/London",
