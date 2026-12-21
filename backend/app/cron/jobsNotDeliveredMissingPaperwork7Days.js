@@ -207,6 +207,7 @@ parentPort.on("message", async (rows) => {
         DATE_FORMAT(drafts.draft_sent_on, '%Y-%m-%d') AS draft_sent_on,
         DATE_FORMAT(drafts.final_draft_sent_on, '%Y-%m-%d') AS final_draft_sent_on,
         DATE_FORMAT(jobs.date_received_on, '%Y-%m-%d') AS job_received_on,
+        jobs.staff_created_id AS staff_created_id,
         CONCAT(staffs5.first_name, ' ', staffs5.last_name) AS created_by,
         GROUP_CONCAT(CONCAT(staffs4.first_name, ' ', staffs4.last_name) SEPARATOR '| ') AS multiple_staff_names,
         CONCAT(staffs6.first_name, ' ', staffs6.last_name) AS missing_log_reviewed_by_name
@@ -244,6 +245,30 @@ parentPort.on("message", async (rows) => {
 
     let adminReport = await generateExcelDataAndBuffer(result);
 
+    // Pre-fetch job-to-staff assignments ONCE instead of querying assigned_jobs_staff_view per user
+    const jobIds = result.map(r => r.id);
+    const serviceByJobId = new Map(result.map(r => [r.id, r.service_id]));
+    const staffAssignedJobsMap = new Map();
+    if (jobIds.length > 0) {
+      const placeholders = jobIds.map(() => '?').join(',');
+      const [assignRows] = await pool.execute(
+        `SELECT job_id, staff_id, source, service_id_assign
+         FROM assigned_jobs_staff_view
+         WHERE job_id IN (${placeholders})`,
+        jobIds
+      );
+      for (const a of assignRows) {
+        const isAllowed =
+          String(a.source || '') !== 'assign_customer_service' ||
+          serviceByJobId.get(a.job_id) === a.service_id_assign;
+        if (!isAllowed) continue;
+        if (!staffAssignedJobsMap.has(a.staff_id)) {
+          staffAssignedJobsMap.set(a.staff_id, new Set());
+        }
+        staffAssignedJobsMap.get(a.staff_id).add(a.job_id);
+      }
+    }
+
     /* ✅ STEP 4: SEND EMAILS WITH LIMIT */
     await processWithLimit(uniqueUsers, 5, async (user) => {
       try {
@@ -251,11 +276,14 @@ parentPort.on("message", async (rows) => {
 
         let finalReport = adminReport;
 
-        /* 👉 NON ADMIN USER */
+        /* 👉 NON ADMIN USER (in-memory filter instead of N+1 DB query) */
         if (![1, 2, 8].includes(user.role_id)) {
-          const res = await otherUserDataGet(user, adminReport.jobsData);
-          if (res && res.status && res.report) {
-            finalReport = res.report;
+          const assignedSet = staffAssignedJobsMap.get(user.id) || new Set();
+          const userRows = result.filter(
+            (r) => assignedSet.has(r.id) || r.staff_created_id === user.id
+          );
+          if (userRows.length > 0) {
+            finalReport = await generateExcelDataAndBuffer(userRows, user, adminReport.jobsData);
           } else {
             // Check if user has Line Manager hierarchy jobs in the system pool
             const wsLineManager = await createLineManagerWorksheet(adminReport.jobsData, pool, user);
@@ -363,6 +391,7 @@ async function otherUserDataGet(row, fullResult = null) {
         DATE_FORMAT(drafts.draft_sent_on, '%Y-%m-%d') AS draft_sent_on,
         DATE_FORMAT(drafts.final_draft_sent_on, '%Y-%m-%d') AS final_draft_sent_on,
         DATE_FORMAT(jobs.date_received_on, '%Y-%m-%d') AS job_received_on,
+        jobs.staff_created_id AS staff_created_id,
         CONCAT(staffs5.first_name, ' ', staffs5.last_name) AS created_by,
         GROUP_CONCAT(CONCAT(staffs4.first_name, ' ', staffs4.last_name) SEPARATOR '| ') AS multiple_staff_names,
         CONCAT(staffs6.first_name, ' ', staffs6.last_name) AS missing_log_reviewed_by_name,
