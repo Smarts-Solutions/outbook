@@ -430,7 +430,7 @@ const BillingDatatable = ({
       const finalRemarkVal = row.remark || row.final_remark || row.submitter_remark;
       rowObj["Final Remark"] = finalRemarkVal && String(finalRemarkVal).trim() ? String(finalRemarkVal).trim() : "-";
 
-      // 3. Credit Note & Credit Reason columns (per-job when expanded, or aggregated)
+      // 3. Credit Note column (per-job when expanded, or aggregated)
       const allRowJobs = [
         ...(Array.isArray(calc?.selected_jobs) ? calc.selected_jobs : []),
         ...(Array.isArray(calc?.selected_incomplete_jobs) ? calc.selected_incomplete_jobs : []),
@@ -440,12 +440,8 @@ const BillingDatatable = ({
         rowObj["Credit Note"] = jobsWithCredit
           .map((j) => `${curr}${Number(j.credit_note.credit_amount || 0).toFixed(2)}`)
           .join(", ");
-        rowObj["Credit Reason"] = jobsWithCredit
-          .map((j) => (j.credit_note.reason && String(j.credit_note.reason).trim()) || "-")
-          .join(", ");
       } else {
         rowObj["Credit Note"] = "-";
-        rowObj["Credit Reason"] = "-";
       }
 
       return rowObj;

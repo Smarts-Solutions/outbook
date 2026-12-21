@@ -1206,7 +1206,6 @@ const BillingApprovals = () => {
                           <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Period Date</th>
                           <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Status</th>
                           <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Credit Note (£)</th>
-                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Credit Reason</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1238,9 +1237,6 @@ const BillingApprovals = () => {
                               </td>
                               <td className="px-3 py-2 fw-semibold" style={{ whiteSpace: "nowrap" }}>
                                 {j.credit_note ? `£${Number(j.credit_note.credit_amount || 0).toFixed(2)}` : "—"}
-                              </td>
-                              <td className="px-3 py-2" style={{ minWidth: "150px" }}>
-                                {j.credit_note?.reason || "—"}
                               </td>
                             </tr>
                           );

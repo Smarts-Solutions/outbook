@@ -259,44 +259,35 @@ export const SubmitBilling = () => {
   const [jobTableRowsPerPage, setJobTableRowsPerPage] = useState(10);
   const [visibleIncompleteCount, setVisibleIncompleteCount] = useState(20);
 
-  // Credit Note Modal State
-  const [creditNoteModalJob, setCreditNoteModalJob] = useState(null);
-  const [creditNoteAmount, setCreditNoteAmount] = useState("");
-  const [creditNoteHours, setCreditNoteHours] = useState("");
-  const [creditNoteReason, setCreditNoteReason] = useState("");
-  const [submittingCreditNote, setSubmittingCreditNote] = useState(false);
+  // Credit Note State (inline table input)
   const [draftCreditNotes, setDraftCreditNotes] = useState({});
 
-  const openCreditNoteModal = (row) => {
-    setCreditNoteModalJob(row);
-    const existing = draftCreditNotes[row.job_value];
-    setCreditNoteAmount(existing ? String(existing.credit_amount ?? "") : "");
-    setCreditNoteHours("");
-    setCreditNoteReason(existing ? String(existing.reason ?? "") : "");
-  };
-
-  const handleCreateCreditNote = (e) => {
-    e.preventDefault();
-    if (!creditNoteModalJob) return;
-    const r = creditNoteModalJob.raw_job || {};
+  const handleDraftCreditNoteChange = (row, value) => {
+    const jobKey = row.job_value;
+    if (value === "" || value === null || value === undefined) {
+      setDraftCreditNotes((prev) => {
+        const next = { ...prev };
+        delete next[jobKey];
+        return next;
+      });
+      return;
+    }
+    const r = row.raw_job || {};
     const draftItem = {
       customer_id: practice?.value || r.customer_id,
       client_id: r.client_id || null,
-      job_id: creditNoteModalJob.job_value,
-      job_code_id: creditNoteModalJob.job_id_label,
+      job_id: jobKey,
+      job_code_id: row.job_id_label,
       service_id: r.service_id || null,
-      engagement_model: creditNoteModalJob.engagement_model !== "-" ? creditNoteModalJob.engagement_model : null,
-      credit_amount: Number(creditNoteAmount) || 0,
+      engagement_model: row.engagement_model !== "-" ? row.engagement_model : null,
+      credit_amount: Number(value) || 0,
       credit_hours: null,
-      reason: creditNoteReason.trim(),
       StaffUserId: JSON.parse(localStorage.getItem("staffDetails") || "{}")?.id || null,
     };
     setDraftCreditNotes((prev) => ({
       ...prev,
-      [creditNoteModalJob.job_value]: draftItem,
+      [jobKey]: draftItem,
     }));
-    setCreditNoteModalJob(null);
-    sweatalert.fire("Success", "Credit Note added.", "success");
   };
   const [incompleteSearchTerm, setIncompleteSearchTerm] = useState("");
   const [selectedJob, setSelectedJob] = useState([]);
@@ -3312,19 +3303,25 @@ export const SubmitBilling = () => {
                       { name: "Period Date", selector: (row) => row.period_date, sortable: true, minWidth: "140px", wrap: true },
                       { name: "Status", selector: (row) => row.status_label, sortable: true, minWidth: "130px", wrap: true },
                       {
-                        name: "Action",
-                        minWidth: "140px",
+                        name: "Credit Note (£)",
+                        minWidth: "145px",
                         cell: (row) => {
-                          const hasCreditNote = Boolean(draftCreditNotes[row.job_value]);
+                          const existing = draftCreditNotes[row.job_value];
+                          const val = existing ? existing.credit_amount : "";
                           return (
-                            <button
-                              type="button"
-                              className={`btn btn-sm fw-semibold ${hasCreditNote ? "btn-info text-white" : "btn-outline-info"}`}
-                              style={{ fontSize: "12px", whiteSpace: "nowrap" }}
-                              onClick={() => openCreditNoteModal(row)}
-                            >
-                              {hasCreditNote ? "Credit Note ✓" : "Credit Note"}
-                            </button>
+                            <div className="input-group input-group-sm" style={{ width: "120px" }}>
+                              <span className="input-group-text px-2 fw-semibold" style={{ fontSize: "12px" }}>£</span>
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                className="form-control px-2"
+                                placeholder="0.00"
+                                style={{ fontSize: "12px" }}
+                                value={val}
+                                onChange={(e) => handleDraftCreditNoteChange(row, e.target.value)}
+                              />
+                            </div>
                           );
                         },
                       },
@@ -4193,81 +4190,6 @@ export const SubmitBilling = () => {
         </div>
       </div>
 
-      {/* Credit Note Modal */}
-      {creditNoteModalJob && (
-        <div
-          className="modal fade show d-block"
-          tabIndex="-1"
-          style={{ backgroundColor: "rgba(0,0,0,0.5)", zIndex: 1055 }}
-        >
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 shadow">
-              <div className="modal-header bg-light">
-                <h5 className="modal-title fw-bold">Add Credit Note</h5>
-                <button
-                  type="button"
-                  className="btn-close"
-                  onClick={() => setCreditNoteModalJob(null)}
-                  disabled={submittingCreditNote}
-                />
-              </div>
-              <form onSubmit={handleCreateCreditNote}>
-                <div className="modal-body">
-                  <div className="mb-3 p-2 bg-light rounded border" style={{ fontSize: "13px" }}>
-                    <div><strong>Job ID:</strong> {creditNoteModalJob.job_id_label}</div>
-                    <div><strong>Client:</strong> {creditNoteModalJob.client_name}</div>
-                    <div><strong>Service:</strong> {creditNoteModalJob.service_name}</div>
-                    <div><strong>Engagement Model:</strong> {creditNoteModalJob.engagement_model}</div>
-                  </div>
-                  <div className="row g-3">
-                    <div className="col-12">
-                      <label className="form-label fw-semibold">Credit Amount (£)</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        className="form-control"
-                        placeholder="0.00"
-                        value={creditNoteAmount}
-                        onChange={(e) => setCreditNoteAmount(e.target.value)}
-                      />
-                    </div>
-                    <div className="col-12">
-                      <label className="form-label fw-semibold">
-                        Reason (Optional)
-                      </label>
-                      <textarea
-                        className="form-control"
-                        rows="4"
-                        placeholder="Enter reason..."
-                        value={creditNoteReason}
-                        onChange={(e) => setCreditNoteReason(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                </div>
-                <div className="modal-footer">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setCreditNoteModalJob(null)}
-                    disabled={submittingCreditNote}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn btn-info text-white fw-semibold"
-                    disabled={submittingCreditNote}
-                  >
-                    {submittingCreditNote ? "Adding..." : "Add Credit Note"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

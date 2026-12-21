@@ -589,7 +589,7 @@ const createCreditNote = async (req, res) => {
             engagement_model,
             credit_amount,
             credit_hours,
-            reason: String(reason).trim(),
+            reason: reason ? String(reason).trim() : '',
             created_by
         });
         return res.status(200).json(result);
