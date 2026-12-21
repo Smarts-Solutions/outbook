@@ -6,17 +6,8 @@ const { commonEmailWithReason } = require("../utils/commonEmail");
 const { logEmail } = require("../utils/emailLogger");
 const xlsx = require('xlsx');
 
-// Helper to get all subordinates
-async function getAllSubordinates(pool, managerId) {
-    const [lineManagers] = await pool.execute('SELECT staff_by, staff_to FROM line_managers');
-    const managerToEmployees = {};
-    lineManagers.forEach(row => {
-        if (!managerToEmployees[row.staff_to]) {
-            managerToEmployees[row.staff_to] = [];
-        }
-        managerToEmployees[row.staff_to].push(row.staff_by);
-    });
-
+// Helper to get all subordinates using pre-fetched managerToEmployees map
+function getAllSubordinatesFromMap(managerToEmployees, managerId) {
     let subordinates = new Set();
     let queue = [managerId];
     subordinates.add(managerId);
@@ -36,6 +27,44 @@ async function getAllSubordinates(pool, managerId) {
 
 // Missing Timesheet Report Email Worker
 parentPort.on("message", async (rows) => {
+    // Pre-fetch static lookup tables ONCE outside the loop
+    let staffDetailsMap = {};
+    let allStaffs = [];
+    let allManagerIds = new Set();
+    let managerToEmployees = {};
+    let weeksData = null;
+
+    try {
+        const [allStaffsRaw] = await pool.execute("SELECT s.id as staff_id, s.employee_number, CONCAT(s.first_name, ' ', s.last_name) as staff_fullname, s.email as staff_email, DATE_FORMAT(s.created_at, '%d-%m-%y') as created_at_date, s.created_at, s.status, s.is_disable, r.role as role_name FROM staffs s LEFT JOIN roles r ON s.role_id = r.id");
+        allStaffsRaw.forEach(s => {
+            staffDetailsMap[s.staff_id] = s;
+            if (String(s.status) === '1' && String(s.is_disable) === '0') {
+                allStaffs.push(s);
+            }
+        });
+
+        const [lineManagers] = await pool.execute('SELECT staff_by, staff_to FROM line_managers');
+        lineManagers.forEach(row => {
+            allManagerIds.add(row.staff_to);
+            if (!managerToEmployees[row.staff_to]) {
+                managerToEmployees[row.staff_to] = [];
+            }
+            managerToEmployees[row.staff_to].push(row.staff_by);
+        });
+
+        const [weeksRows] = await pool.execute(`
+            SELECT 
+                YEARWEEK(CURDATE() - INTERVAL 1 WEEK, 1) as w1,
+                YEARWEEK(CURDATE() - INTERVAL 2 WEEK, 1) as w2,
+                YEARWEEK(CURDATE() - INTERVAL 3 WEEK, 1) as w3,
+                YEARWEEK(CURDATE() - INTERVAL 4 WEEK, 1) as w4
+        `);
+        weeksData = weeksRows[0];
+    } catch (preloadErr) {
+        parentPort.postMessage(`❌ Preload failed: ${preloadErr.message}`);
+        return;
+    }
+
     for (const row of rows) {
         try {
             const [[getStaffNameMissingReport]] = await pool.execute(`CALL GetLastWeekMissingTimesheetReport(${row.id})`);
@@ -84,17 +113,7 @@ parentPort.on("message", async (rows) => {
                     });
                 }
 
-                // Fetch all staffs (moved up to include created_at)
-                const [allStaffsRaw] = await pool.execute("SELECT s.id as staff_id, s.employee_number, CONCAT(s.first_name, ' ', s.last_name) as staff_fullname, s.email as staff_email, DATE_FORMAT(s.created_at, '%d-%m-%y') as created_at_date, s.created_at, s.status, s.is_disable, r.role as role_name FROM staffs s LEFT JOIN roles r ON s.role_id = r.id");
-
-                const staffDetailsMap = {};
-                const allStaffs = [];
-                allStaffsRaw.forEach(s => {
-                    staffDetailsMap[s.staff_id] = s;
-                    if (String(s.status) === '1' && String(s.is_disable) === '0') {
-                        allStaffs.push(s);
-                    }
-                });
+                // Use pre-fetched staffDetailsMap and allStaffs
 
                 let historicalSubmissions = {};
                 if (staffIds.length > 0) {
@@ -164,9 +183,7 @@ parentPort.on("message", async (rows) => {
                     });
                 });
 
-                // --- 4. Process Tab 2: Missing Managers ---
-                const [allManagers] = await pool.execute('SELECT DISTINCT staff_to FROM line_managers');
-                const allManagerIds = new Set(allManagers.map(m => m.staff_to));
+                // --- 4. Process Tab 2: Missing Managers (using pre-fetched allManagerIds) ---
 
                 let tab2Data = [];
                 let snoTab2 = 1;
@@ -254,15 +271,14 @@ parentPort.on("message", async (rows) => {
 
                 // --- NEW LOGIC: Tabs 4 & 5 (4-Week History) ---
 
-                // A. Determine scope of relevant staffs
-                const [[roleRow]] = await pool.execute('SELECT r.role FROM staffs s JOIN roles r ON s.role_id = r.id WHERE s.id = ?', [row.id]);
-                const roleName = roleRow ? roleRow.role : '';
+                // A. Determine scope of relevant staffs (using pre-fetched staffDetailsMap & managerToEmployees)
+                const roleName = staffDetailsMap[row.id] ? staffDetailsMap[row.id].role_name : '';
 
                 let relevantStaffIds = [];
                 if (['SUPERADMIN', 'ADMIN', 'MANAGEMENT'].includes(roleName)) {
                     relevantStaffIds = allStaffs.map(s => s.staff_id);
                 } else {
-                    relevantStaffIds = await getAllSubordinates(pool, row.id);
+                    relevantStaffIds = getAllSubordinatesFromMap(managerToEmployees, row.id);
                     // Filter to only active staffs
                     const activeStaffIds = new Set(allStaffs.map(s => s.staff_id));
                     relevantStaffIds = relevantStaffIds.filter(id => activeStaffIds.has(id));
@@ -272,15 +288,8 @@ parentPort.on("message", async (rows) => {
                 let tab5Data = [];
 
                 if (relevantStaffIds.length > 0) {
-                    // B. Get YEARWEEK for last 4 weeks
-                    const [weeksRows] = await pool.execute(`
-                SELECT 
-                    YEARWEEK(CURDATE() - INTERVAL 1 WEEK, 1) as w1,
-                    YEARWEEK(CURDATE() - INTERVAL 2 WEEK, 1) as w2,
-                    YEARWEEK(CURDATE() - INTERVAL 3 WEEK, 1) as w3,
-                    YEARWEEK(CURDATE() - INTERVAL 4 WEEK, 1) as w4
-            `);
-                    const { w1, w2, w3, w4 } = weeksRows[0];
+                    // B. Use pre-fetched YEARWEEK for last 4 weeks
+                    const { w1, w2, w3, w4 } = weeksData;
 
                     // C. Fetch timesheets for relevant staffs in this date range
                     const placeholders4W = relevantStaffIds.map(() => '?').join(',');

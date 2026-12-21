@@ -85,6 +85,7 @@ parentPort.on("message", async (rows) => {
           DATE_FORMAT(jobs.created_at, '%Y-%m-%d') AS job_received_on,
           DATE_FORMAT(jobs.expected_delivery_date, '%d/%m/%Y') AS expected_delivery_date,
           DATE_FORMAT(jobs.expected_delivery_date_old, '%d/%m/%Y') AS expected_delivery_date_old,
+          jobs.staff_created_id AS staff_created_id,
           CONCAT(staffs5.first_name, ' ', staffs5.last_name) AS created_by,
         GROUP_CONCAT(CONCAT(staffs4.first_name, ' ', staffs4.last_name) SEPARATOR '| ') AS multiple_staff_names
         FROM 
@@ -128,9 +129,15 @@ parentPort.on("message", async (rows) => {
       return;
     }
     let jobDataList = [];
+    const jobMetaByIndex = [];
 
     if (result && result.length > 0) {
       result?.forEach((val) => {
+        jobMetaByIndex.push({
+          job_id: val.id,
+          service_id: val.service_id,
+          staff_created_id: val.staff_created_id,
+        });
         jobDataList.push({
           "Job Id": val.job_code_id || ' - ',
           "Expected Delivery Date ": val.expected_delivery_date || " - ",
@@ -164,6 +171,29 @@ parentPort.on("message", async (rows) => {
       });
     }
 
+    // Pre-fetch job-to-staff assignments ONCE instead of querying assigned_jobs_staff_view per user
+    const jobIds = result.map(r => r.id);
+    const serviceByJobId = new Map(result.map(r => [r.id, r.service_id]));
+    const staffAssignedJobsMap = new Map();
+    if (jobIds.length > 0) {
+      const placeholders = jobIds.map(() => '?').join(',');
+      const [assignRows] = await pool.execute(
+        `SELECT job_id, staff_id, source, service_id_assign
+         FROM assigned_jobs_staff_view
+         WHERE job_id IN (${placeholders})`,
+        jobIds
+      );
+      for (const a of assignRows) {
+        const isAllowed =
+          String(a.source || '') !== 'assign_customer_service' ||
+          serviceByJobId.get(a.job_id) === a.service_id_assign;
+        if (!isAllowed) continue;
+        if (!staffAssignedJobsMap.has(a.staff_id)) {
+          staffAssignedJobsMap.set(a.staff_id, new Set());
+        }
+        staffAssignedJobsMap.get(a.staff_id).add(a.job_id);
+      }
+    }
     
     const [allStatusRecords] = await pool.execute("SELECT name FROM master_status");
     const allStatuses = allStatusRecords.map(s => s.name);
@@ -173,10 +203,13 @@ parentPort.on("message", async (rows) => {
       try {
         let finalJobData = jobDataList;
 
-        /* 👉 NON ADMIN USER */
+        /* 👉 NON ADMIN USER (in-memory filter instead of N+1 DB query) */
         if (![1, 2, 8].includes(user.role_id)) {
-          const res = await otherUserDataGet(user);
-          finalJobData = (res && res.status && res.jobDataList) ? res.jobDataList : [];
+          const assignedSet = staffAssignedJobsMap.get(user.id) || new Set();
+          finalJobData = jobDataList.filter((_, idx) => {
+            const meta = jobMetaByIndex[idx];
+            return assignedSet.has(meta.job_id) || meta.staff_created_id === user.id;
+          });
         }
 
         // Line Manager Wise Tab (Agar user Line Manager hai ya Admin hai, pure system pool se hierarchy scan hogi)
@@ -316,6 +349,7 @@ async function otherUserDataGet(row) {
           DATE_FORMAT(jobs.created_at, '%Y-%m-%d') AS job_received_on,
           DATE_FORMAT(jobs.expected_delivery_date, '%d/%m/%Y') AS expected_delivery_date,
           DATE_FORMAT(jobs.expected_delivery_date_old, '%d/%m/%Y') AS expected_delivery_date_old,
+          jobs.staff_created_id AS staff_created_id,
           CONCAT(staffs5.first_name, ' ', staffs5.last_name) AS created_by,
         GROUP_CONCAT(CONCAT(staffs4.first_name, ' ', staffs4.last_name) SEPARATOR '| ') AS multiple_staff_names,
         assigned_jobs_staff_view.source AS assigned_source,
