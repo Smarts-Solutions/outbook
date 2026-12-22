@@ -119,7 +119,7 @@ else{
 
 const getTimesheetReportData = async (Report) => {
   const { data } = Report;
-  if(data.action == "get"){
+  if(data.action == "get" || data.action == "export"){
     return reportModel.getTimesheetReportData(Report);
   }
   else if(data.action == "getJobCustomReport"){

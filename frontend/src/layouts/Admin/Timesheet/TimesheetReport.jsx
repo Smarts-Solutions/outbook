@@ -1367,7 +1367,7 @@ function TimesheetReport() {
 
   const handleExportAllData = async () => {
     setLoading(true);
-    const req = { action: "get", filters: filters, role: role, page: 1, limit: 2000 };
+    const req = { action: "export", filters: filters, role: role, page: 1, limit: 1000000 };
     const data = { req: req, authToken: token };
     try {
       const response = await dispatch(getTimesheetReportData(data)).unwrap();

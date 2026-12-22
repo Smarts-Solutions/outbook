@@ -3085,7 +3085,7 @@ const getTimesheetReportData = async (Report) => {
           return `CASE WHEN raw.task_type='1' THEN sub_internal.name
                        WHEN raw.task_type='2' THEN t.name END`;
         if (f === "employee_number") return "s.employee_number";
-        if (f === "line_manager") return "(SELECT GROUP_CONCAT(lm_s.first_name, ' ', lm_s.last_name) FROM line_managers lm JOIN staffs lm_s ON lm.staff_to = lm_s.id WHERE lm.staff_by = s.id)";
+        if (f === "line_manager") return "''";
         return f;
       })
       .join(", ' - ', ");
@@ -3141,34 +3141,47 @@ const getTimesheetReportData = async (Report) => {
     const page = Math.max(Number(data.page) || 1, 1);
     const limit = Math.max(Number(data.limit) || 100000000, 1);
     const offset = (page - 1) * limit;
-
-    // Fetch distinct groups + total count in a SINGLE pass of unionSQL (instead of 3x = 21 scans)
-    const distinctGroupsSQL = `
-      SELECT DISTINCT group_value, task_type
-      FROM ( ${unionSQL} ) AS raw_groups
-      ORDER BY group_value, task_type
-    `;
-
-    const [allGroupRows] = await pool.execute(distinctGroupsSQL, dayParamsBlock);
-    const totalCount = allGroupRows.length;
-    const pageGroupRows = allGroupRows.slice(offset, offset + limit);
+    const isExport = data.action === "export" || limit > 500;
 
     let rows = [];
-    if (pageGroupRows.length > 0) {
-      const pairPlaceholders = pageGroupRows.map(() => "(?, ?)").join(", ");
-      const pairParams = [];
-      for (const pg of pageGroupRows) {
-        pairParams.push(pg.group_value, pg.task_type);
-      }
+    let totalCount = 0;
 
-      const dataSQL = `
+    if (isExport) {
+      // Export / large limit: run joinedSQL ONCE with NO massive IN ((?,?)...) and NO disk ORDER BY
+      // (JS already sorts periods and groupKeys before building rows)
+      const exportSQL = `
         SELECT j.*
         FROM ( ${joinedSQL} ) AS j
-        WHERE (j.group_value, j.task_type) IN (${pairPlaceholders})
-        ORDER BY j.group_value, j.task_type, j.work_date
+      `;
+      [rows] = await pool.execute(exportSQL, dayParamsBlock);
+    } else {
+      // Paginated view: fetch distinct groups + total count in a SINGLE pass of unionSQL
+      const distinctGroupsSQL = `
+        SELECT DISTINCT group_value, task_type
+        FROM ( ${unionSQL} ) AS raw_groups
+        ORDER BY group_value, task_type
       `;
 
-      [rows] = await pool.execute(dataSQL, [...dayParamsBlock, ...pairParams]);
+      const [allGroupRows] = await pool.execute(distinctGroupsSQL, dayParamsBlock);
+      totalCount = allGroupRows.length;
+      const pageGroupRows = allGroupRows.slice(offset, offset + limit);
+
+      if (pageGroupRows.length > 0) {
+        const pairPlaceholders = pageGroupRows.map(() => "(?, ?)").join(", ");
+        const pairParams = [];
+        for (const pg of pageGroupRows) {
+          pairParams.push(pg.group_value, pg.task_type);
+        }
+
+        const dataSQL = `
+          SELECT j.*
+          FROM ( ${joinedSQL} ) AS j
+          WHERE (j.group_value, j.task_type) IN (${pairPlaceholders})
+          ORDER BY j.group_value, j.task_type, j.work_date
+        `;
+
+        [rows] = await pool.execute(dataSQL, [...dayParamsBlock, ...pairParams]);
+      }
     }
 
     // ---- Aggregate in JS (only the current page's rows - fast) ----
@@ -3242,6 +3255,10 @@ const getTimesheetReportData = async (Report) => {
     const fixed = [...groupBy.filter(g => g !== 'line_manager'), "task_type", "total_hours"];
     const dynamic = columnsWeeks.filter((col) => !fixed.includes(col) && col !== 'line_manager');
     const columnsWeeksDecOrder = [...fixed, ...dynamic.reverse()];
+
+    if (isExport) {
+      totalCount = allRows.length;
+    }
 
     // rows already paginated at SQL level (only current page's groups fetched)
     const paginatedRows = finalRows;
