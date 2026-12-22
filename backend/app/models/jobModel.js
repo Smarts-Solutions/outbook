@@ -1752,7 +1752,7 @@ const getJobByCustomer = async (job) => {
       const query = `
         SELECT 
         jobs.id AS job_id,
-        timesheet.job_id AS timesheet_job_id,
+        CASE WHEN EXISTS (SELECT 1 FROM timesheet ts WHERE ts.job_id = jobs.id AND ts.task_type = '2') THEN jobs.id ELSE NULL END AS timesheet_job_id,
         job_types.type AS job_type_name,
         jobs.status_type AS status_type,
         jobs.job_priority AS job_priority,
@@ -1863,7 +1863,7 @@ const getJobByCustomer = async (job) => {
         const query = `
           SELECT 
           jobs.id AS job_id,
-          timesheet.job_id AS timesheet_job_id,
+          CASE WHEN EXISTS (SELECT 1 FROM timesheet ts WHERE ts.job_id = jobs.id AND ts.task_type = '2') THEN jobs.id ELSE NULL END AS timesheet_job_id,
           job_types.type AS job_type_name,
           jobs.status_type AS status_type,
           jobs.job_priority AS job_priority,
@@ -2072,7 +2072,7 @@ async function getAllJobsSidebar(
         jobs.job_id AS jobs_job_id,
         ${jobCodeExpr} AS job_code_id,
         jobs.id AS job_id,
-        timesheet.job_id AS timesheet_job_id,
+        CASE WHEN EXISTS (SELECT 1 FROM timesheet ts WHERE ts.job_id = jobs.id AND ts.task_type = '2') THEN jobs.id ELSE NULL END AS timesheet_job_id,
         jobs.status_type AS status_type,
         jobs.job_priority AS job_priority,
         customer_contact_details.id AS account_manager_officer_id,
@@ -2121,11 +2121,9 @@ async function getAllJobsSidebar(
         LEFT JOIN staffs AS staffs2 ON jobs.reviewer = staffs2.id
         LEFT JOIN staffs AS staffs3 ON jobs.account_manager_id = staffs3.id
         LEFT JOIN master_status ON master_status.id = jobs.status_type
-        LEFT JOIN timesheet ON timesheet.job_id = jobs.id AND timesheet.task_type = '2'
         WHERE 1 = 1
         AND customers.status = '1'
         ${searchCondition}
-        GROUP BY jobs.id
         ORDER BY job_code_id ASC
         LIMIT ? OFFSET ?;
       `;
@@ -2581,7 +2579,7 @@ const getJobByClient = async (job) => {
       const query = `
         SELECT 
         jobs.id AS job_id,
-        timesheet.job_id AS timesheet_job_id,
+        CASE WHEN EXISTS (SELECT 1 FROM timesheet ts WHERE ts.job_id = jobs.id AND ts.task_type = '2') THEN jobs.id ELSE NULL END AS timesheet_job_id,
         job_types.type AS job_type_name,
         jobs.status_type AS status_type,
         jobs.job_priority AS job_priority,
@@ -2667,7 +2665,7 @@ const getJobByClient = async (job) => {
       const query = `
           SELECT 
           jobs.id AS job_id,
-          timesheet.job_id AS timesheet_job_id,
+          CASE WHEN EXISTS (SELECT 1 FROM timesheet ts WHERE ts.job_id = jobs.id AND ts.task_type = '2') THEN jobs.id ELSE NULL END AS timesheet_job_id,
           job_types.type AS job_type_name,
           jobs.status_type AS status_type,
           jobs.job_priority AS job_priority,
@@ -2808,7 +2806,7 @@ const getAllJobsBYCustomerfilter = async (job) => {
     const query = `
         SELECT 
         jobs.id AS job_id,
-        timesheet.job_id AS timesheet_job_id,
+        CASE WHEN EXISTS (SELECT 1 FROM timesheet ts WHERE ts.job_id = jobs.id AND ts.task_type = '2') THEN jobs.id ELSE NULL END AS timesheet_job_id,
         job_types.type AS job_type_name,
         jobs.status_type AS status_type,
         jobs.job_priority AS job_priority,
@@ -3022,7 +3020,7 @@ async function getAllJobsSidebarFilter(
         jobs.job_id AS jobs_job_id,
         ${jobCodeExpr} AS job_code_id,
         jobs.id AS job_id,
-        timesheet.job_id AS timesheet_job_id,
+        CASE WHEN EXISTS (SELECT 1 FROM timesheet ts WHERE ts.job_id = jobs.id AND ts.task_type = '2') THEN jobs.id ELSE NULL END AS timesheet_job_id,
         jobs.status_type AS status_type,
         jobs.job_priority AS job_priority,
         customer_contact_details.id AS account_manager_officer_id,
@@ -3104,7 +3102,7 @@ async function getAllJobsSidebarFilter(
           jobs.id AS job_id,
           jobs.customer_id AS customer_id,
           jobs.client_id AS client_id,
-          timesheet.job_id AS timesheet_job_id,
+          CASE WHEN EXISTS (SELECT 1 FROM timesheet ts WHERE ts.job_id = jobs.id AND ts.task_type = '2') THEN jobs.id ELSE NULL END AS timesheet_job_id,
           job_types.type AS job_type_name,
           jobs.status_type AS status_type,
           jobs.job_priority AS job_priority,
@@ -3229,7 +3227,7 @@ async function getJobByClientId(data) {
       const query = `
         SELECT 
         jobs.id AS job_id,
-        timesheet.job_id AS timesheet_job_id,
+        CASE WHEN EXISTS (SELECT 1 FROM timesheet ts WHERE ts.job_id = jobs.id AND ts.task_type = '2') THEN jobs.id ELSE NULL END AS timesheet_job_id,
         job_types.type AS job_type_name,
         jobs.status_type AS status_type,
         jobs.job_priority AS job_priority,
@@ -3310,7 +3308,7 @@ async function getJobByClientId(data) {
     const query = `
         SELECT 
         jobs.id AS job_id,
-        timesheet.job_id AS timesheet_job_id,
+        CASE WHEN EXISTS (SELECT 1 FROM timesheet ts WHERE ts.job_id = jobs.id AND ts.task_type = '2') THEN jobs.id ELSE NULL END AS timesheet_job_id,
         job_types.type AS job_type_name,
         jobs.status_type AS status_type,
         jobs.job_priority AS job_priority,
@@ -3443,7 +3441,7 @@ async function getJobByCustomerId(data) {
       const query = `
         SELECT 
         jobs.id AS job_id,
-        timesheet.job_id AS timesheet_job_id,
+        CASE WHEN EXISTS (SELECT 1 FROM timesheet ts WHERE ts.job_id = jobs.id AND ts.task_type = '2') THEN jobs.id ELSE NULL END AS timesheet_job_id,
         job_types.type AS job_type_name,
         jobs.status_type AS status_type,
         jobs.job_priority AS job_priority,
@@ -3508,7 +3506,7 @@ async function getJobByCustomerId(data) {
       const query = `
         SELECT 
         jobs.id AS job_id,
-        timesheet.job_id AS timesheet_job_id,
+        CASE WHEN EXISTS (SELECT 1 FROM timesheet ts WHERE ts.job_id = jobs.id AND ts.task_type = '2') THEN jobs.id ELSE NULL END AS timesheet_job_id,
         job_types.type AS job_type_name,
         jobs.status_type AS status_type,
         jobs.job_priority AS job_priority,
@@ -3615,7 +3613,7 @@ async function getJobByClientIdAndCustomerId(data) {
       const query = `
         SELECT 
         jobs.id AS job_id,
-        timesheet.job_id AS timesheet_job_id,
+        CASE WHEN EXISTS (SELECT 1 FROM timesheet ts WHERE ts.job_id = jobs.id AND ts.task_type = '2') THEN jobs.id ELSE NULL END AS timesheet_job_id,
         job_types.type AS job_type_name,
         jobs.status_type AS status_type,
         jobs.job_priority AS job_priority,
@@ -3696,7 +3694,7 @@ async function getJobByClientIdAndCustomerId(data) {
     const query = `
         SELECT 
         jobs.id AS job_id,
-        timesheet.job_id AS timesheet_job_id,
+        CASE WHEN EXISTS (SELECT 1 FROM timesheet ts WHERE ts.job_id = jobs.id AND ts.task_type = '2') THEN jobs.id ELSE NULL END AS timesheet_job_id,
         job_types.type AS job_type_name,
         jobs.status_type AS status_type,
         jobs.job_priority AS job_priority,
@@ -4079,8 +4077,6 @@ const getJobById = async (job) => {
      task.name AS task_name
      FROM 
      jobs
-     LEFT JOIN 
-     assigned_jobs_staff_view ON assigned_jobs_staff_view.job_id = jobs.id
      JOIN 
      customer_contact_details ON jobs.customer_contact_details_id = customer_contact_details.id
      JOIN 
@@ -6545,7 +6541,7 @@ module.exports = {
 //     -- ─── DATA ────────────────────────────────────────────────────────
 //     SELECT
 //         jobs.id AS job_id,
-//         timesheet.job_id AS timesheet_job_id,
+//         CASE WHEN EXISTS (SELECT 1 FROM timesheet ts WHERE ts.job_id = jobs.id AND ts.task_type = '2') THEN jobs.id ELSE NULL END AS timesheet_job_id,
 //         job_types.type AS job_type_name,
 //         jobs.status_type,
 //         jobs.job_priority,
