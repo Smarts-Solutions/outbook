@@ -141,6 +141,61 @@ const jobStatusReports = async (Report) => {
 
 
 
+    const attachAccountManagers = async (conn, rowsList) => {
+      if (!rowsList || rowsList.length === 0) return rowsList;
+
+      const customerIds = [
+        ...new Set(
+          rowsList
+            .map((r) => r.customer_id)
+            .filter((id) => id !== null && id !== undefined)
+        ),
+      ];
+
+      const managerMap = new Map();
+      const CHUNK_SIZE = 500;
+
+      for (let i = 0; i < customerIds.length; i += CHUNK_SIZE) {
+        const chunk = customerIds.slice(i, i + CHUNK_SIZE);
+        const placeholders = chunk.map(() => "?").join(",");
+        const [managers] = await conn.execute(
+          `
+          SELECT cs.customer_id,
+                 cs.service_id,
+                 s.id,
+                 CONCAT(s.first_name, ' ', s.last_name) AS full_name,
+                 s.employee_number
+          FROM staffs s
+          JOIN customer_service_account_managers csam
+            ON s.id = csam.account_manager_id
+          JOIN customer_services cs
+            ON csam.customer_service_id = cs.id
+          WHERE cs.customer_id IN (${placeholders})
+          `,
+          chunk
+        );
+
+        for (const m of managers) {
+          const key = `${m.customer_id}_${m.service_id}`;
+          if (!managerMap.has(key)) managerMap.set(key, []);
+          managerMap.get(key).push({
+            id: m.id,
+            full_name: m.full_name,
+            employee_number: m.employee_number,
+          });
+        }
+      }
+
+      return rowsList.map((element) => {
+        const key = `${element.customer_id}_${element.service_id}`;
+        const list = managerMap.get(key) || [];
+        return {
+          ...element,
+          account_managers: list.filter((m) => m.id != element.account_manager_id),
+        };
+      });
+    };
+
     const baseSelect = `
       SELECT 
         jobs.id AS id,
@@ -198,10 +253,7 @@ const jobStatusReports = async (Report) => {
         CASE 
           WHEN jobs.status_type IN (6, 7, 17, 18, 19, 20) THEN 
             COALESCE(
-              (SELECT DATE_FORMAT(MAX(jsu.status_update_date), '%d/%m/%Y') 
-               FROM job_status_updation jsu 
-               JOIN master_status ms2 ON jsu.status_type = ms2.id 
-               WHERE jsu.job_id = jobs.id AND ms2.name LIKE '%Completed%'),
+              jsu_completed.completed_date,
               DATE_FORMAT(jobs.status_updation_date, '%d/%m/%Y'),
               DATE_FORMAT(jobs.updated_at, '%d/%m/%Y')
             )
@@ -221,6 +273,15 @@ const jobStatusReports = async (Report) => {
         DATE_FORMAT(jobs.date_received_on, '%Y-%m-%d') AS job_received_on,
         staff_list.multiple_staff_names
       FROM jobs
+      LEFT JOIN (
+            SELECT 
+                jsu.job_id,
+                DATE_FORMAT(MAX(jsu.status_update_date), '%d/%m/%Y') AS completed_date
+            FROM job_status_updation jsu
+            JOIN master_status ms2 ON jsu.status_type = ms2.id
+            WHERE ms2.name LIKE '%Completed%'
+            GROUP BY jsu.job_id
+        ) jsu_completed ON jsu_completed.job_id = jobs.id
       LEFT JOIN (
             SELECT 
                 jas.job_id,
@@ -282,39 +343,7 @@ const jobStatusReports = async (Report) => {
 
       const [[{ total }]] = await connection.execute(countQuery, searchValues);
 
-      if (rowsData && rowsData.length > 0) {
-        rowsData = await Promise.all(
-          rowsData.map(async (element, index) => {
-            const Get_account_manger_id = `
-      SELECT s.id,
-             CONCAT(s.first_name, ' ', s.last_name) AS full_name,
-             s.employee_number
-      FROM staffs s
-      JOIN customer_service_account_managers csam 
-        ON s.id = csam.account_manager_id
-      JOIN customer_services cs 
-        ON csam.customer_service_id = cs.id
-      WHERE cs.customer_id = ?
-      AND cs.service_id = ?
-      AND s.id != ?
-    `;
-
-            const [rowsAccountManager] = await connection.execute(
-              Get_account_manger_id,
-              [
-                element.customer_id,
-                element.service_id,
-                element.account_manager_id,
-              ],
-            );
-
-            return {
-              ...element,
-              account_managers: rowsAccountManager,
-            };
-          }),
-        );
-      }
+      rowsData = await attachAccountManagers(connection, rowsData);
 
       return {
         status: true,
@@ -357,40 +386,7 @@ const jobStatusReports = async (Report) => {
 
     const [[{ total }]] = await connection.execute(countQuery, searchValues);
 
-    if (rowsData && rowsData.length > 0) {
-
-      rowsData = await Promise.all(
-        rowsData.map(async (element, index) => {
-
-
-          const Get_account_manger_id = `
-      SELECT s.id,
-             CONCAT(s.first_name, ' ', s.last_name) AS full_name,
-             s.employee_number
-      FROM staffs s
-      JOIN customer_service_account_managers csam 
-        ON s.id = csam.account_manager_id
-      JOIN customer_services cs 
-        ON csam.customer_service_id = cs.id
-      WHERE cs.customer_id = ?
-      AND cs.service_id = ?
-      AND s.id != ?
-    `;
-
-          const [rowsAccountManager] = await connection.execute(
-            Get_account_manger_id,
-            [element.customer_id, element.service_id, element.account_manager_id]
-          );
-
-          return {
-            ...element,
-            account_managers: rowsAccountManager
-          };
-
-        })
-      );
-
-    }
+    rowsData = await attachAccountManagers(connection, rowsData);
 
 
     return {
@@ -1056,6 +1052,61 @@ const reportCountJob = async (Report) => {
     const isSuperAdmin =
       rows.length > 0 &&
       (rows[0].role_name == "SUPERADMIN" || RoleAccess.length > 0);
+
+    const attachAccountManagers = async (conn, rowsList) => {
+      if (!rowsList || rowsList.length === 0) return rowsList;
+
+      const customerIds = [
+        ...new Set(
+          rowsList
+            .map((r) => r.customer_id)
+            .filter((id) => id !== null && id !== undefined)
+        ),
+      ];
+
+      const managerMap = new Map();
+      const CHUNK_SIZE = 500;
+
+      for (let i = 0; i < customerIds.length; i += CHUNK_SIZE) {
+        const chunk = customerIds.slice(i, i + CHUNK_SIZE);
+        const placeholders = chunk.map(() => "?").join(",");
+        const [managers] = await conn.execute(
+          `
+          SELECT cs.customer_id,
+                 cs.service_id,
+                 s.id,
+                 CONCAT(s.first_name, ' ', s.last_name) AS full_name,
+                 s.employee_number
+          FROM staffs s
+          JOIN customer_service_account_managers csam
+            ON s.id = csam.account_manager_id
+          JOIN customer_services cs
+            ON csam.customer_service_id = cs.id
+          WHERE cs.customer_id IN (${placeholders})
+          `,
+          chunk
+        );
+
+        for (const m of managers) {
+          const key = `${m.customer_id}_${m.service_id}`;
+          if (!managerMap.has(key)) managerMap.set(key, []);
+          managerMap.get(key).push({
+            id: m.id,
+            full_name: m.full_name,
+            employee_number: m.employee_number,
+          });
+        }
+      }
+
+      return rowsList.map((element) => {
+        const key = `${element.customer_id}_${element.service_id}`;
+        const list = managerMap.get(key) || [];
+        return {
+          ...element,
+          account_managers: list.filter((m) => m.id != element.account_manager_id),
+        };
+      });
+    };
 
     const baseSelect = `
         SELECT 
