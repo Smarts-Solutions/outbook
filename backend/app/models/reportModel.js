@@ -3016,13 +3016,14 @@ const getTimesheetReportData = async (Report) => {
 
     const needInnerStaffJoin =
       groupBy.includes("employee_number") || isSet(employee_number);
+    const needInnerLineManagerJoin = groupBy.includes("line_manager");
 
     const innerWhereSQL = innerConds.length ? ` AND ${innerConds.join(" AND ")}` : "";
 
     const groupValueSQL = `CONCAT_WS('::', ${groupBy
       .map((f) => {
         if (f === "employee_number") return "s.employee_number";
-        if (f === "line_manager") return "(SELECT GROUP_CONCAT(lm.staff_to) FROM line_managers lm WHERE lm.staff_by = timesheet.staff_id)";
+        if (f === "line_manager") return "lm_map.lm_ids";
         return `timesheet.${f}`;
       })
       .join(", ")}) AS group_value`;
@@ -3054,6 +3055,7 @@ const getTimesheetReportData = async (Report) => {
         timesheet.task_type
       FROM timesheet
       ${needInnerStaffJoin ? "LEFT JOIN staffs s ON timesheet.staff_id = s.id" : ""}
+      ${needInnerLineManagerJoin ? "LEFT JOIN (SELECT staff_by, GROUP_CONCAT(staff_to ORDER BY staff_to) AS lm_ids FROM line_managers GROUP BY staff_by) lm_map ON lm_map.staff_by = timesheet.staff_id" : ""}
       WHERE timesheet.${dateCol} BETWEEN ? AND ?
       ${innerWhereSQL}
     `;
@@ -3140,42 +3142,34 @@ const getTimesheetReportData = async (Report) => {
     const limit = Math.max(Number(data.limit) || 100000000, 1);
     const offset = (page - 1) * limit;
 
-    const countSQL = `
-      SELECT COUNT(*) AS total FROM (
-        SELECT DISTINCT group_value, task_type FROM ( ${unionSQL} ) AS raw
-      ) t
-    `;
-
-    const pageGroupsSQL = `
+    // Fetch distinct groups + total count in a SINGLE pass of unionSQL (instead of 3x = 21 scans)
+    const distinctGroupsSQL = `
       SELECT DISTINCT group_value, task_type
-      FROM ( ${unionSQL} ) AS raw2
+      FROM ( ${unionSQL} ) AS raw_groups
       ORDER BY group_value, task_type
-      LIMIT ? OFFSET ?
     `;
 
-    const dataSQL = `
-      SELECT j.*
-      FROM ( ${joinedSQL} ) AS j
-      INNER JOIN ( ${pageGroupsSQL} ) AS pg
-        ON j.group_value <=> pg.group_value
-       AND j.task_type = pg.task_type
-      ORDER BY j.group_value, j.task_type, j.work_date
-    `;
+    const [allGroupRows] = await pool.execute(distinctGroupsSQL, dayParamsBlock);
+    const totalCount = allGroupRows.length;
+    const pageGroupRows = allGroupRows.slice(offset, offset + limit);
 
-    const dataParams = [...dayParamsBlock, ...dayParamsBlock, limit, offset];
+    let rows = [];
+    if (pageGroupRows.length > 0) {
+      const pairPlaceholders = pageGroupRows.map(() => "(?, ?)").join(", ");
+      const pairParams = [];
+      for (const pg of pageGroupRows) {
+        pairParams.push(pg.group_value, pg.task_type);
+      }
 
-    const conn = await pool.getConnection();
-    let rows, countRows;
-    try {
-      [[countRows], [rows]] = await Promise.all([
-        conn.execute(countSQL, dayParamsBlock),
-        conn.execute(dataSQL, dataParams),
-      ]);
-    } finally {
-      conn.release();
+      const dataSQL = `
+        SELECT j.*
+        FROM ( ${joinedSQL} ) AS j
+        WHERE (j.group_value, j.task_type) IN (${pairPlaceholders})
+        ORDER BY j.group_value, j.task_type, j.work_date
+      `;
+
+      [rows] = await pool.execute(dataSQL, [...dayParamsBlock, ...pairParams]);
     }
-
-    const totalCount = Number(countRows[0]?.total ?? 0);
 
     // ---- Aggregate in JS (only the current page's rows - fast) ----
     const groups = {};
