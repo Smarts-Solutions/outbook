@@ -1863,6 +1863,7 @@ const averageTatReport = async (Report) => {
       [rows[0].role_id, 35],
     );
 
+    /* Old Query (kept for reference - caused row duplication via LEFT JOIN assigned_jobs_staff_view):
     let where = [];
 
     if (
@@ -1897,6 +1898,65 @@ const averageTatReport = async (Report) => {
             ORDER BY
             jobs.created_at DESC
        `;
+    */
+
+    const isFullAccess =
+      rows.length > 0 &&
+      (rows[0].role_name == "SUPERADMIN" || RoleAccess.length > 0);
+
+    let query;
+    if (isFullAccess) {
+      query = `
+        SELECT
+            CASE 
+                WHEN MONTH(jobs.created_at) = MONTH(CURDATE()) AND YEAR(jobs.created_at) = YEAR(CURDATE()) THEN 'Current'
+                ELSE DATE_FORMAT(jobs.created_at, '%b %Y')
+            END AS month,
+            AVG(DATEDIFF(jobs.updated_at, jobs.created_at)) / DAY(LAST_DAY(jobs.created_at)) AS average_tat_per_day,
+            GROUP_CONCAT(jobs.id ORDER BY jobs.created_at) AS job_ids
+        FROM
+            jobs
+        WHERE
+            jobs.status_type = 6
+        GROUP BY
+            YEAR(jobs.created_at),
+            MONTH(jobs.created_at)
+        ORDER BY
+            YEAR(jobs.created_at) DESC,
+            MONTH(jobs.created_at) DESC
+      `;
+    } else {
+      query = `
+        SELECT
+            CASE 
+                WHEN MONTH(j.created_at) = MONTH(CURDATE()) AND YEAR(j.created_at) = YEAR(CURDATE()) THEN 'Current'
+                ELSE DATE_FORMAT(j.created_at, '%b %Y')
+            END AS month,
+            AVG(DATEDIFF(j.updated_at, j.created_at)) / DAY(LAST_DAY(j.created_at)) AS average_tat_per_day,
+            GROUP_CONCAT(j.id ORDER BY j.created_at) AS job_ids
+        FROM
+            jobs j
+        WHERE
+            j.status_type = 6
+            AND (
+                j.staff_created_id IN(${LineManageStaffId})
+                OR EXISTS (
+                    SELECT 1 FROM clients c
+                    WHERE c.id = j.client_id AND c.staff_created_id IN(${LineManageStaffId})
+                )
+                OR EXISTS (
+                    SELECT 1 FROM assigned_jobs_staff_view a
+                    WHERE a.job_id = j.id AND a.staff_id IN(${LineManageStaffId})
+                )
+            )
+        GROUP BY
+            YEAR(j.created_at),
+            MONTH(j.created_at)
+        ORDER BY
+            YEAR(j.created_at) DESC,
+            MONTH(j.created_at) DESC
+      `;
+    }
 
     const [result] = await pool.execute(query);
     return { status: true, message: "Success.", data: result };
