@@ -410,11 +410,13 @@ module.exports = (app) => {
 };
 
   cron.schedule( "30 10 * * *", async () => {
-    trackCronStart("archiveCronLogs (30 10 * * *)");
-    try {
-      await archiveCronLogs();
-    } finally {
-      trackCronEnd("archiveCronLogs (30 10 * * *)");
+    if (process.env.NODE_APP_INSTANCE === "0") {
+      trackCronStart("archiveCronLogs (30 10 * * *)");
+      try {
+        await archiveCronLogs();
+      } finally {
+        trackCronEnd("archiveCronLogs (30 10 * * *)");
+      }
     }
   }, {
     timezone: "Europe/London",

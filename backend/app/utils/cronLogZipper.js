@@ -54,7 +54,7 @@ function archiveCronLogs(targetDateStr = null) {
       ? `powershell -NoProfile -Command "Compress-Archive -Path ${filesToZip
           .map((f) => `'${f}'`)
           .join(",")} -DestinationPath '${zipPath}' -Update"`
-      : `zip -j "${zipPath}" ${filesToZip.map((f) => `"${f}"`).join(" ")}`;
+      : `nice -n 19 zip -1 -j "${zipPath}" ${filesToZip.map((f) => `"${f}"`).join(" ")}`;
 
     exec(cmd, (err, stdout, stderr) => {
       if (err) {

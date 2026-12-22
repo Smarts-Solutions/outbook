@@ -56,7 +56,9 @@ function logEmail(data) {
       });
     }
 
-    fs.writeFileSync(filePath, JSON.stringify(logs, null, 2), "utf8");
+    const tmpPath = `${filePath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(logs), "utf8");
+    fs.renameSync(tmpPath, filePath);
   } catch (err) {
     console.error("Failed to write email log:", err);
   }
