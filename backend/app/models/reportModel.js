@@ -1150,10 +1150,7 @@ const reportCountJob = async (Report) => {
         CASE 
           WHEN jobs.status_type IN (6, 7, 17, 18, 19, 20) THEN 
             COALESCE(
-              (SELECT DATE_FORMAT(MAX(jsu.status_update_date), '%d/%m/%Y') 
-               FROM job_status_updation jsu 
-               JOIN master_status ms2 ON jsu.status_type = ms2.id 
-               WHERE jsu.job_id = jobs.id AND ms2.name LIKE '%Completed%'),
+              DATE_FORMAT(doc_agg.max_completed_date, '%d/%m/%Y'),
               DATE_FORMAT(jobs.status_updation_date, '%d/%m/%Y'),
               DATE_FORMAT(jobs.updated_at, '%d/%m/%Y')
             )
@@ -1182,6 +1179,13 @@ const reportCountJob = async (Report) => {
         LEFT JOIN 
         master_status ON master_status.id = jobs.status_type    
         LEFT JOIN staffs AS staffs4 ON jobs.staff_created_id = staffs4.id
+        LEFT JOIN (
+            SELECT jsu.job_id, MAX(jsu.status_update_date) AS max_completed_date
+            FROM job_status_updation AS jsu
+            JOIN master_status AS ms2 ON jsu.status_type = ms2.id
+            WHERE ms2.name LIKE '%Completed%'
+            GROUP BY jsu.job_id
+        ) AS doc_agg ON doc_agg.job_id = jobs.id
       `;
 
     if (isSuperAdmin && report_type !== "my-report") {

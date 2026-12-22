@@ -147,9 +147,6 @@ const   JobStatus = () => {
       })
       .catch((error) => {
         return;
-      })
-      .finally(() => {
-        setLoading(false);
       });
   };
 
