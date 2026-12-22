@@ -1575,7 +1575,10 @@ const taxWeeklyStatusReport = async (Report) => {
       [rows[0].role_id, 33],
     );
 
-    // ✅ Lightweight optimized query
+    const isSuperAdminOrAllowed =
+      rows[0].role_name == "SUPERADMIN" || RoleAccess.length > 0;
+
+    // ✅ Lightweight optimized query (zero Cartesian product, same output)
     let query = `
       SELECT
         master_status.name AS job_status,
@@ -1586,7 +1589,6 @@ const taxWeeklyStatusReport = async (Report) => {
       FROM jobs
       INNER JOIN customers ON jobs.customer_id = customers.id
       LEFT JOIN master_status ON master_status.id = jobs.status_type
-      LEFT JOIN assigned_jobs_staff_view ON assigned_jobs_staff_view.customer_id = customers.id
       WHERE YEAR(jobs.created_at) = ?
     `;
 
@@ -1612,8 +1614,8 @@ const taxWeeklyStatusReport = async (Report) => {
       params.push(reviewer_id);
     }
 
-    if (!(rows[0].role_name == "SUPERADMIN" || RoleAccess.length > 0)) {
-      query += ` AND (customers.staff_id IN (${LineManageStaffId}) OR assigned_jobs_staff_view.staff_id IN (${LineManageStaffId}))`;
+    if (!isSuperAdminOrAllowed) {
+      query += ` AND (customers.staff_id IN (${LineManageStaffId}) OR EXISTS (SELECT 1 FROM assigned_jobs_staff_view v WHERE v.customer_id = customers.id AND v.staff_id IN (${LineManageStaffId})))`;
     }
 
     query += `
