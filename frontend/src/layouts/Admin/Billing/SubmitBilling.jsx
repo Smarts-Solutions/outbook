@@ -693,6 +693,11 @@ export const SubmitBilling = () => {
     setServicesList([]);
     setJobsList([]);
     setSelectedJob([]);
+    setTableJobs([]);
+    setFilterServices([]);
+    setIncompleteJobsList([]);
+    setSelectedIncompleteJob([]);
+    setDraftCreditNotes({});
     setJobTypesList([]);
     setSelectedJobType(null);
     setAssignmentName("");
@@ -3111,7 +3116,8 @@ export const SubmitBilling = () => {
                           data={tableData}
                           filter={false}
                           pagination={true}
-                          showExportButtons={true}
+                          // showExportButtons={true}
+                          showExportButtons={false}
                           exportFileName="Customer_Jobs_Billing"
                           dense={true}
                           includeSno={true}
@@ -3302,7 +3308,7 @@ export const SubmitBilling = () => {
                       { name: "Billing Period", selector: (row) => row.billing_period, sortable: true, minWidth: "120px", wrap: true },
                       { name: "Period Date", selector: (row) => row.period_date, sortable: true, minWidth: "140px", wrap: true },
                       { name: "Status", selector: (row) => row.status_label, sortable: true, minWidth: "130px", wrap: true },
-                      {
+                      /* {
                         name: "Credit Note (£)",
                         minWidth: "145px",
                         cell: (row) => {
@@ -3324,7 +3330,7 @@ export const SubmitBilling = () => {
                             </div>
                           );
                         },
-                      },
+                      }, */
                     ];
 
                     return (

@@ -305,111 +305,9 @@ parentPort.on("message", async (rows) => {
           );
         }
 
-        let tab4Data = [];
-        let tab5Data = [];
-
-        if (relevantStaffIds.length > 0) {
-          const { w1, w2, w3, w4 } = weeksData;
-
-          const placeholders4W = relevantStaffIds.map(() => "?").join(",");
-          const tsQuery = `
-            SELECT 
-              staff_id,
-              YEARWEEK(COALESCE(monday_date, tuesday_date, wednesday_date, thursday_date, friday_date, saturday_date, sunday_date), 1) as ts_week,
-              COALESCE(submit_status, '0') as submit_status
-            FROM timesheet
-            WHERE staff_id IN (${placeholders4W})
-              AND YEARWEEK(COALESCE(monday_date, tuesday_date, wednesday_date, thursday_date, friday_date, saturday_date, sunday_date), 1) >= ?
-              AND YEARWEEK(COALESCE(monday_date, tuesday_date, wednesday_date, thursday_date, friday_date, saturday_date, sunday_date), 1) <= ?
-          `;
-          const tsParams = [...relevantStaffIds, w4, w1];
-          const [tsRows] = await pool.execute(tsQuery, tsParams);
-
-          const submissionMap = {};
-          for (let id of relevantStaffIds) {
-            submissionMap[id] = {
-              [w1]: false,
-              [w2]: false,
-              [w3]: false,
-              [w4]: false,
-            };
-          }
-          for (let r of tsRows) {
-            if (
-              r.submit_status === "1" &&
-              submissionMap[r.staff_id] &&
-              submissionMap[r.staff_id][r.ts_week] !== undefined
-            ) {
-              submissionMap[r.staff_id][r.ts_week] = true;
-            }
-          }
-
-          let snoTab4 = 1;
-          let snoTab5 = 1;
-
-          for (let id of relevantStaffIds) {
-            const sData = submissionMap[id];
-            const w1Sub = sData[w1];
-            const w2Sub = sData[w2];
-            const w3Sub = sData[w3];
-            const w4Sub = sData[w4];
-
-            const staffInfo = staffDetailsMap[id];
-            if (!staffInfo) continue;
-
-            const getWeekStr = (weeksAgo) => {
-              const d = new Date();
-              d.setDate(d.getDate() - 7 * weeksAgo);
-              const w = Math.ceil(d.getDate() / 7);
-              const m = d.getMonth() + 1;
-              const y = d.getFullYear();
-              return `Week ${w} Month ${m} Year ${y}`;
-            };
-            const w1Header = `${getWeekStr(1)} (Last Week)`;
-            const w2Header = getWeekStr(2);
-            const w3Header = getWeekStr(3);
-            const w4Header = getWeekStr(4);
-
-            const missedCount =
-              (!w1Sub ? 1 : 0) +
-              (!w2Sub ? 1 : 0) +
-              (!w3Sub ? 1 : 0) +
-              (!w4Sub ? 1 : 0);
-
-            // Tab 4: Missed at least 3 weeks out of the last 4 weeks
-            if (missedCount >= 3) {
-              tab4Data.push({
-                "S.No.": snoTab4++,
-                "Staff Name": staffInfo.staff_fullname,
-                "Staff Email": staffInfo.staff_email,
-                "Employee ID": staffInfo.employee_number || "-",
-                [w1Header]: w1Sub ? "Submitted" : "Missed",
-                [w2Header]: w2Sub ? "Submitted" : "Missed",
-                [w3Header]: w3Sub ? "Submitted" : "Missed",
-                [w4Header]: w4Sub ? "Submitted" : "Missed",
-              });
-            }
-
-            // Tab 5: Improvement (Missed >= 2 weeks in total, but submitted at least 1 in the last 2 weeks)
-            if (missedCount >= 2 && (w1Sub || w2Sub)) {
-              tab5Data.push({
-                "S.No.": snoTab5++,
-                "Staff Name": staffInfo.staff_fullname,
-                "Staff Email": staffInfo.staff_email,
-                "Employee ID": staffInfo.employee_number || "-",
-                [w1Header]: w1Sub ? "Submitted" : "Missed",
-                [w2Header]: w2Sub ? "Submitted" : "Missed",
-                [w3Header]: w3Sub ? "Submitted" : "Missed",
-                [w4Header]: w4Sub ? "Submitted" : "Missed",
-              });
-            }
-          }
-        }
-
         // --- 6. Generate Excel File ---
         const totalSubmitted = tab1Data.length;
         const totalSubmittedManagers = tab2Data.length;
-        const totalImproved = tab5Data.length;
 
         const lastWeekDate = new Date();
         lastWeekDate.setDate(lastWeekDate.getDate() - 7);
@@ -427,11 +325,6 @@ parentPort.on("message", async (rows) => {
           {
             Summary: `Total line managers who submitted timesheet (${lastWeekStr})`,
             "Employees Count": totalSubmittedManagers,
-          },
-          {
-            Summary:
-              "Employees showing improvement (Submitted recently after misses)",
-            "Employees Count": totalImproved,
           },
         ];
 
@@ -468,22 +361,6 @@ parentPort.on("message", async (rows) => {
           ),
           "Line Manager – Employee Submit",
         );
-        xlsx.utils.book_append_sheet(
-          wb,
-          xlsx.utils.json_to_sheet(
-            tab4Data.length ? tab4Data : [{ Message: "No habitual misses." }],
-          ),
-          "Missed 3 or More Weeks",
-        );
-        xlsx.utils.book_append_sheet(
-          wb,
-          xlsx.utils.json_to_sheet(
-            tab5Data.length
-              ? tab5Data
-              : [{ Message: "No improvements found." }],
-          ),
-          "Recent Improvements",
-        );
 
         const excelBuffer = xlsx.write(wb, { type: "buffer", bookType: "xlsx" });
 
@@ -509,8 +386,6 @@ parentPort.on("message", async (rows) => {
           tab1: tab1Data,
           tab2: tab2Data,
           tab3: tab3Data,
-          tab4: tab4Data,
-          tab5: tab5Data,
         };
 
         logEmail({
