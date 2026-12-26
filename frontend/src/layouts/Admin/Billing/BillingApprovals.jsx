@@ -695,24 +695,38 @@ const BillingApprovals = () => {
       selector: (row) => {
         const bm = row.billing_month || row.billing_period_month || row.calc_json?.billing_month;
         if (!bm) return "—";
-        const parts = String(bm).trim().split("-");
-        return parts.length === 3
-          ? `${parts[2]}-${parts[1]}-${parts[0]}`
-          : parts.length === 2
-          ? `${parts[1]}-${parts[0]}`
-          : bm;
+        const s = String(bm).trim();
+        const parts = s.split("-");
+        const monthNames = [
+          "January", "February", "March", "April", "May", "June",
+          "July", "August", "September", "October", "November", "December",
+        ];
+        if ((parts.length === 2 || parts.length === 3) && /^\d{4}$/.test(parts[0])) {
+          const monthIdx = parseInt(parts[1], 10) - 1;
+          if (monthIdx >= 0 && monthIdx < 12) {
+            return `${monthNames[monthIdx]} ${parts[0]}`;
+          }
+        }
+        return s;
       },
       sortable: true,
       minWidth: "170px",
       cell: (row) => {
         const bm = row.billing_month || row.billing_period_month || row.calc_json?.billing_month;
         if (!bm) return <span className="text-muted small">—</span>;
-        const parts = String(bm).trim().split("-");
-        const formatted = parts.length === 3
-          ? `${parts[2]}-${parts[1]}-${parts[0]}`
-          : parts.length === 2
-          ? `${parts[1]}-${parts[0]}`
-          : bm;
+        const s = String(bm).trim();
+        const parts = s.split("-");
+        const monthNames = [
+          "January", "February", "March", "April", "May", "June",
+          "July", "August", "September", "October", "November", "December",
+        ];
+        let formatted = s;
+        if ((parts.length === 2 || parts.length === 3) && /^\d{4}$/.test(parts[0])) {
+          const monthIdx = parseInt(parts[1], 10) - 1;
+          if (monthIdx >= 0 && monthIdx < 12) {
+            formatted = `${monthNames[monthIdx]} ${parts[0]}`;
+          }
+        }
         return <span className="text-dark">{formatted}</span>;
       },
     },
