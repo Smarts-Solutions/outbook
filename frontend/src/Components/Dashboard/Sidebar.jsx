@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import { useCustomerAccess } from "../../Utils/CustomerAccessContext";
-import { Briefcase, ChevronDown, ChevronRight, PieChart, Shield, User, Users, File, FileText, Clock, Clock1, Clock10Icon, Settings, LayoutGrid, UserCog, FileSliders, Receipt, Send } from "lucide-react";
+import { Briefcase, ChevronDown, ChevronRight, PieChart, Shield, User, Users, File, FileText, Clock, Clock1, Clock10Icon, Settings, LayoutGrid, UserCog, FileSliders, ReceiptPoundSterling, Send } from "lucide-react";
 
 const Sidebar = () => {
   const location = useLocation();
@@ -807,7 +807,7 @@ const Sidebar = () => {
                     onClick={(e) => handleLinkClick(e, "/admin/billing")}
                   >
                     <span className="sidebar-icons">
-                      <Receipt />
+                      <ReceiptPoundSterling />
                     </span>
                     <span>Billing & Invoice</span>
                   </Link>
