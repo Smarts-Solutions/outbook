@@ -2890,7 +2890,7 @@ const createCreditNote = async (data) => {
         const {
             customer_id,
             client_id = null,
-            job_id,
+            job_id = null,
             job_code_id = null,
             service_id = null,
             engagement_model = null,
@@ -2898,15 +2898,71 @@ const createCreditNote = async (data) => {
             credit_hours = null,
             reason = '',
             created_by = null,
+            is_independent = false,
+            line_items = null,
+            billing_month = null,
         } = data;
 
-        const amt = Number(credit_amount) || 0;
-        const hrs = credit_hours !== null && credit_hours !== '' ? Number(credit_hours) : null;
-        const calcJson = JSON.stringify({
-            is_credit_note: true,
-            job_code_id,
-            credit_hours: hrs,
-        });
+        let calcJsonObj;
+        let grossAmt = Number(credit_amount) || 0;
+        let netAmt = grossAmt;
+
+        if (is_independent && Array.isArray(line_items)) {
+            let subtotal = 0;
+            let vatTotal = 0;
+            const normalizedItems = line_items.map((item, idx) => {
+                const units = Number(item.units) || 0;
+                const unitValue = Number(item.value ?? item.unit_value) || 0;
+                const vatPercent =
+                    item.vat_percent === '' || item.vat_percent === null || item.vat_percent === undefined
+                        ? 0
+                        : Number(item.vat_percent) || 0;
+                const lineSubtotal = Number((units * unitValue).toFixed(2));
+                const vatAmount = Number((lineSubtotal * (vatPercent / 100)).toFixed(2));
+                const lineTotal = Number((lineSubtotal + vatAmount).toFixed(2));
+
+                subtotal += lineSubtotal;
+                vatTotal += vatAmount;
+
+                return {
+                    line_no: idx + 1,
+                    description: String(item.description || '').trim(),
+                    service_account: String(item.service_account || '').trim(),
+                    units,
+                    unit_value: unitValue,
+                    vat_percent: vatPercent,
+                    vat_amount: vatAmount,
+                    line_total: lineTotal,
+                };
+            });
+
+            subtotal = Number(subtotal.toFixed(2));
+            vatTotal = Number(vatTotal.toFixed(2));
+            const grandTotal = Number((subtotal + vatTotal).toFixed(2));
+
+            grossAmt = subtotal;
+            netAmt = grandTotal;
+
+            calcJsonObj = {
+                is_credit_note: true,
+                is_independent: true,
+                billing_month: billing_month || null,
+                subtotal,
+                vat_total: vatTotal,
+                grand_total: grandTotal,
+                line_items: normalizedItems,
+            };
+        } else {
+            const hrs = credit_hours !== null && credit_hours !== '' ? Number(credit_hours) : null;
+            calcJsonObj = {
+                is_credit_note: true,
+                is_independent: false,
+                job_code_id,
+                credit_hours: hrs,
+            };
+        }
+
+        const calcJson = JSON.stringify(calcJsonObj);
 
         const [result] = await pool.execute(
             `INSERT INTO billing_submissions
@@ -2919,8 +2975,8 @@ const createCreditNote = async (data) => {
                 job_id,
                 engagement_model,
                 calcJson,
-                amt,
-                amt,
+                grossAmt,
+                netAmt,
                 reason,
                 created_by,
             ]
@@ -2928,8 +2984,10 @@ const createCreditNote = async (data) => {
 
         return {
             status: true,
-            message: 'Credit note created successfully',
-            data: { id: result.insertId }
+            message: is_independent
+                ? 'Independent credit note created successfully'
+                : 'Credit note created successfully',
+            data: { id: result.insertId, subtotal: grossAmt, net_amount: netAmt }
         };
     } catch (error) {
         console.error('Error creating credit note:', error);

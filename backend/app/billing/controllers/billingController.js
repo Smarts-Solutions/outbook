@@ -572,25 +572,53 @@ const createCreditNote = async (req, res) => {
             engagement_model,
             credit_amount,
             credit_hours,
-            reason
+            reason,
+            is_independent,
+            line_items,
+            billing_month
         } = req.body;
 
-        if (!customer_id || !job_id) {
+        const isIndep = Boolean(is_independent) || (Array.isArray(line_items) && line_items.length > 0);
+
+        if (!customer_id) {
+            return res.status(400).json({ status: false, message: 'customer_id is required' });
+        }
+
+        if (isIndep) {
+            if (!Array.isArray(line_items) || line_items.length === 0) {
+                return res.status(400).json({ status: false, message: 'At least one line item is required' });
+            }
+            for (let i = 0; i < line_items.length; i++) {
+                const item = line_items[i];
+                if (!item?.description || !String(item.description).trim()) {
+                    return res.status(400).json({ status: false, message: `Line item ${i + 1}: Description is required` });
+                }
+                if (!(Number(item.units) > 0)) {
+                    return res.status(400).json({ status: false, message: `Line item ${i + 1}: Units must be greater than 0` });
+                }
+                if (!(Number(item.value ?? item.unit_value) > 0)) {
+                    return res.status(400).json({ status: false, message: `Line item ${i + 1}: Value must be greater than 0` });
+                }
+            }
+        } else if (!job_id) {
             return res.status(400).json({ status: false, message: 'customer_id and job_id are required' });
         }
 
         const created_by = req.user?.id || req.body?.StaffUserId || null;
         const result = await billingModel.createCreditNote({
             customer_id,
-            client_id,
-            job_id,
+            client_id: client_id || null,
+            job_id: isIndep ? null : job_id,
             job_code_id,
             service_id,
             engagement_model,
             credit_amount,
             credit_hours,
             reason: reason ? String(reason).trim() : '',
-            created_by
+            created_by,
+            is_independent: isIndep,
+            line_items: isIndep ? line_items : null,
+            billing_month: billing_month || null
         });
         return res.status(200).json(result);
     } catch (error) {

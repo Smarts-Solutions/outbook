@@ -6,7 +6,7 @@ const { Step } = Steps;
 import { useNavigate, useLocation } from "react-router-dom";
 import BillingHeader from "./BillingHeader";
 import BillingDatatable from "./BillingDatatable";
-import { Plus, Trash2, ArrowLeft, ArrowRight } from "lucide-react";
+import { Plus, Trash2, ArrowLeft, ArrowRight, FilePlus2, X } from "lucide-react";
 import sweatalert from "sweetalert2";
 
 export const SubmitBilling = () => {
@@ -261,6 +261,80 @@ export const SubmitBilling = () => {
 
   // Credit Note State (inline table input)
   const [draftCreditNotes, setDraftCreditNotes] = useState({});
+
+  // Credit Note Modal State (independent, saved in billing_submissions)
+  const [showIndependentCN, setShowIndependentCN] = useState(false);
+  const [cnDescription, setCnDescription] = useState("");
+  const [cnUnits, setCnUnits] = useState("");
+  const [cnValue, setCnValue] = useState("");
+  const [cnVat, setCnVat] = useState("");
+  const [cnReference, setCnReference] = useState("");
+  const [savingIndependentCN, setSavingIndependentCN] = useState(false);
+
+  const resetIndependentCNForm = () => {
+    setCnDescription("");
+    setCnUnits("");
+    setCnValue("");
+    setCnVat("");
+    setCnReference("");
+  };
+
+  const handleSaveIndependentCN = async () => {
+    if (!practice?.value) {
+      sweatalert.fire("Validation", "Please select a customer first.", "warning");
+      return;
+    }
+    if (!String(cnDescription || "").trim()) {
+      sweatalert.fire("Validation", "Description is required.", "warning");
+      return;
+    }
+    if (!(Number(cnUnits) > 0)) {
+      sweatalert.fire("Validation", "Units must be greater than 0.", "warning");
+      return;
+    }
+    if (!(Number(cnValue) > 0)) {
+      sweatalert.fire("Validation", "Value must be greater than 0.", "warning");
+      return;
+    }
+
+    const token = getAuthToken();
+    const payload = {
+      customer_id: practice.value,
+      client_id: filterClients?.length === 1 ? filterClients[0].value : null,
+      engagement_model:
+        Array.isArray(selectedEngagement) && selectedEngagement.length > 0
+          ? selectedEngagement.map((m) => m.label).join(", ")
+          : selectedEngagement?.label || null,
+      billing_month: billingMonth || activeBillingMonth,
+      reason: cnReference.trim(),
+      is_independent: true,
+      line_items: [
+        {
+          description: String(cnDescription).trim(),
+          service_account: String(cnReference || "").trim(),
+          units: Number(cnUnits),
+          value: Number(cnValue),
+          vat_percent: cnVat === "" ? 0 : Number(cnVat),
+        },
+      ],
+    };
+
+    try {
+      setSavingIndependentCN(true);
+      const res = await createCreditNoteBilling(payload, token);
+      if (res?.status) {
+        sweatalert.fire("Success", res.message || "Credit note applied successfully.", "success");
+        resetIndependentCNForm();
+        setShowIndependentCN(false);
+      } else {
+        sweatalert.fire("Error", res?.message || "Failed to apply credit note.", "error");
+      }
+    } catch (err) {
+      sweatalert.fire("Error", err?.message || "Something went wrong.", "error");
+    } finally {
+      setSavingIndependentCN(false);
+    }
+  };
 
   const handleDraftCreditNoteChange = (row, value) => {
     const jobKey = row.job_value;
@@ -2862,6 +2936,198 @@ export const SubmitBilling = () => {
                           />
                         </div>
 
+                        <div className="col-md-4 d-flex align-items-end">
+                          <button
+                            type="button"
+                            className="btn btn-info text-white d-inline-flex align-items-center justify-content-center gap-2 fw-semibold shadow-sm"
+                            disabled={!practice?.value}
+                            title={!practice?.value ? "Select customer first" : "Credit Note"}
+                            onClick={() => setShowIndependentCN((prev) => !prev)}
+                            style={{
+                              borderRadius: "6px",
+                              padding: "8px 20px",
+                              fontSize: "14px",
+                              height: "38px",
+                              minWidth: "150px",
+                            }}
+                          >
+                            <FilePlus2 size={16} />
+                            Credit Note
+                          </button>
+                        </div>
+
+                      </div>
+                    );
+                  })()}
+
+                  {/* Credit Note Inline Card */}
+                  {showIndependentCN && (() => {
+                    const unitsNum = Number(cnUnits) || 0;
+                    const valueNum = Number(cnValue) || 0;
+                    const vatNum = Number(cnVat) || 0;
+                    const sub = unitsNum * valueNum;
+                    const totalCredit = sub + sub * (vatNum / 100);
+                    const clientLabel =
+                      filterClients?.length === 1
+                        ? filterClients[0].label
+                        : practice?.label || "";
+
+                    return (
+                      <div
+                        className="card border shadow-sm mb-4"
+                        style={{
+                          borderRadius: "8px",
+                          borderColor: "#dee2e6",
+                          overflow: "hidden",
+                        }}
+                      >
+                        {/* Header */}
+                        <div
+                          className="card-header bg-light d-flex justify-content-between align-items-center py-3 px-4"
+                          style={{ borderBottom: "1px solid #dee2e6" }}
+                        >
+                          <div>
+                            <h6 className="fw-bold mb-0" style={{ color: "#344767", fontSize: "15px" }}>
+                              Add Credit Note
+                            </h6>
+                            {clientLabel && (
+                              <small className="text-muted" style={{ fontSize: "12px" }}>
+                                {clientLabel}
+                              </small>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            className="btn-close"
+                            aria-label="Close"
+                            disabled={savingIndependentCN}
+                            onClick={() => setShowIndependentCN(false)}
+                          />
+                        </div>
+
+                        {/* Body */}
+                        <div className="card-body px-4 py-3">
+                          <div className="row g-3">
+                            <div className="col-md-12">
+                              <label className="form-label fw-semibold mb-1" style={{ fontSize: "13px", color: "#344767" }}>
+                                Description <span className="text-danger">*</span>
+                              </label>
+                              <textarea
+                                rows={2}
+                                className="form-control"
+                                placeholder="Enter description..."
+                                value={cnDescription}
+                                onChange={(e) => setCnDescription(e.target.value)}
+                                style={{ borderRadius: "6px", borderColor: "#ced4da", fontSize: "13.5px", resize: "vertical" }}
+                              />
+                            </div>
+
+                            <div className="col-md-3">
+                              <label className="form-label fw-semibold mb-1" style={{ fontSize: "13px", color: "#344767" }}>
+                                Units <span className="text-danger">*</span>
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                className="form-control"
+                                placeholder="Enter units"
+                                value={cnUnits}
+                                onChange={(e) => setCnUnits(e.target.value)}
+                                style={{ borderRadius: "6px", borderColor: "#ced4da", fontSize: "13.5px" }}
+                              />
+                            </div>
+
+                            <div className="col-md-3">
+                              <label className="form-label fw-semibold mb-1" style={{ fontSize: "13px", color: "#344767" }}>
+                                Value (£) <span className="text-danger">*</span>
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                className="form-control"
+                                placeholder="0.00"
+                                value={cnValue}
+                                onChange={(e) => setCnValue(e.target.value)}
+                                style={{ borderRadius: "6px", borderColor: "#ced4da", fontSize: "13.5px" }}
+                              />
+                            </div>
+
+                            <div className="col-md-2">
+                              <label className="form-label fw-semibold mb-1" style={{ fontSize: "13px", color: "#344767" }}>
+                                VAT (%)
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                className="form-control"
+                                placeholder="0"
+                                value={cnVat}
+                                onChange={(e) => setCnVat(e.target.value)}
+                                style={{ borderRadius: "6px", borderColor: "#ced4da", fontSize: "13.5px" }}
+                              />
+                            </div>
+
+                            <div className="col-md-4">
+                              <label className="form-label fw-semibold mb-1" style={{ fontSize: "13px", color: "#344767" }}>
+                                Reference
+                              </label>
+                              <textarea
+                                rows={2}
+                                className="form-control"
+                                placeholder="Optional reference..."
+                                value={cnReference}
+                                onChange={(e) => setCnReference(e.target.value)}
+                                style={{ borderRadius: "6px", borderColor: "#ced4da", fontSize: "13.5px", resize: "vertical" }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Footer */}
+                        <div
+                          className="card-footer bg-light d-flex justify-content-between align-items-center py-3 px-4"
+                          style={{ borderTop: "1px solid #dee2e6" }}
+                        >
+                          <div style={{ fontSize: "13.5px", color: "#64748b" }}>
+                            Total Credit:{" "}
+                            <span className="fw-bold" style={{ color: "#344767" }}>
+                              {totalCredit > 0 ? `£${totalCredit.toFixed(2)}` : "—"}
+                            </span>
+                          </div>
+                          <div className="d-flex gap-2">
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-danger rounded-pill d-inline-flex align-items-center justify-content-center gap-1 fw-semibold bg-white"
+                              style={{
+                                borderWidth: "1.5px",
+                                padding: "6px 18px",
+                                fontSize: "13px",
+                                lineHeight: 1.2,
+                              }}
+                              disabled={savingIndependentCN}
+                              onClick={() => setShowIndependentCN(false)}
+                            >
+                              <X size={14} strokeWidth={2.5} style={{ display: "block", flexShrink: 0 }} />
+                              <span>Cancel</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-info text-white fw-semibold shadow-sm"
+                              style={{
+                                borderRadius: "6px",
+                                padding: "7px 18px",
+                                fontSize: "13px",
+                              }}
+                              disabled={savingIndependentCN}
+                              onClick={handleSaveIndependentCN}
+                            >
+                              {savingIndependentCN ? "Adding..." : "Add Credit Note"}
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     );
                   })()}
