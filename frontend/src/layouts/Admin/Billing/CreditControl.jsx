@@ -662,31 +662,31 @@ const CreditControl = () => {
         return <span className="text-dark">{formatted}</span>;
       },
     },
-    {
-      name: "Billing Period",
-      selector: (row) => row.period_type || row.periodType || "—",
-      sortable: true,
-      minWidth: "150px",
-      cell: (row) => {
-        const periodType = row.period_type || row.periodType;
-        return periodType ? (
-          <span className="text-dark">{periodType}</span>
-        ) : (
-          <span className="text-muted">—</span>
-        );
-      },
-    },
-    {
-      name: "Period Date",
-      selector: (row) => formatPeriodDisplay(row.period_label || row.periodLabel || row.period_date),
-      sortable: true,
-      minWidth: "130px",
-      cell: (row) => (
-        <span className="text-dark">
-          {formatPeriodDisplay(row.period_label || row.periodLabel || row.period_date)}
-        </span>
-      ),
-    },
+    // {
+    //   name: "Billing Period",
+    //   selector: (row) => row.period_type || row.periodType || "—",
+    //   sortable: true,
+    //   minWidth: "150px",
+    //   cell: (row) => {
+    //     const periodType = row.period_type || row.periodType;
+    //     return periodType ? (
+    //       <span className="text-dark">{periodType}</span>
+    //     ) : (
+    //       <span className="text-muted">—</span>
+    //     );
+    //   },
+    // },
+    // {
+    //   name: "Period Date",
+    //   selector: (row) => formatPeriodDisplay(row.period_label || row.periodLabel || row.period_date),
+    //   sortable: true,
+    //   minWidth: "130px",
+    //   cell: (row) => (
+    //     <span className="text-dark">
+    //       {formatPeriodDisplay(row.period_label || row.periodLabel || row.period_date)}
+    //     </span>
+    //   ),
+    // },
     {
       name: "Model",
       selector: (row) => row.engagement_model || row.model,

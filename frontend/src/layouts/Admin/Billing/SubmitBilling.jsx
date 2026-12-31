@@ -2748,13 +2748,45 @@ export const SubmitBilling = () => {
                       <div className="row g-3 mb-3">
                         <div className="col-md-4">
                           <label className="form-label fw-semibold" style={{ fontSize: "14px", color: "#344767" }}>
+                            Service
+                          </label>
+                          <Select
+                            isMulti={true}
+                            isClearable={true}
+                            closeMenuOnSelect={false}
+                            className="select-staff"
+                            isSearchable={true}
+                            maxMenuHeight={200}
+                            styles={{
+                              menu: (base) => ({ ...base, zIndex: 9999 }),
+                              option: (base) => ({ ...base, fontSize: "13px", padding: "6px 12px" }),
+                            }}
+                            isDisabled={!practice?.value || availableServiceOptions.length === 0}
+                            options={availableServiceOptions}
+                            value={filterServices}
+                            onChange={(selected) => {
+                              setFilterServices(Array.isArray(selected) ? selected : []);
+                              setJobTablePage(1);
+                            }}
+                            placeholder={
+                              !practice?.value
+                                ? "Select customer first..."
+                                : availableServiceOptions.length === 0
+                                  ? "No services found"
+                                  : "Select service(s)..."
+                            }
+                          />
+                        </div>
+
+                        <div className="col-md-4">
+                          <label className="form-label fw-semibold" style={{ fontSize: "14px", color: "#344767" }}>
                             Client
                           </label>
                           <Select
                             isMulti={true}
                             isClearable={true}
                             closeMenuOnSelect={false}
-                            className="shadow-sm select-staff"
+                            className="select-staff"
                             isSearchable={true}
                             maxMenuHeight={200}
                             styles={{
@@ -2826,38 +2858,6 @@ export const SubmitBilling = () => {
                                 : availableClientOptions.length === 0
                                   ? "No clients found"
                                   : "Select client(s)..."
-                            }
-                          />
-                        </div>
-
-                        <div className="col-md-4">
-                          <label className="form-label fw-semibold" style={{ fontSize: "14px", color: "#344767" }}>
-                            Service
-                          </label>
-                          <Select
-                            isMulti={true}
-                            isClearable={true}
-                            closeMenuOnSelect={false}
-                            className="shadow-sm select-staff"
-                            isSearchable={true}
-                            maxMenuHeight={200}
-                            styles={{
-                              menu: (base) => ({ ...base, zIndex: 9999 }),
-                              option: (base) => ({ ...base, fontSize: "13px", padding: "6px 12px" }),
-                            }}
-                            isDisabled={!practice?.value || availableServiceOptions.length === 0}
-                            options={availableServiceOptions}
-                            value={filterServices}
-                            onChange={(selected) => {
-                              setFilterServices(Array.isArray(selected) ? selected : []);
-                              setJobTablePage(1);
-                            }}
-                            placeholder={
-                              !practice?.value
-                                ? "Select customer first..."
-                                : availableServiceOptions.length === 0
-                                  ? "No services found"
-                                  : "Select service(s)..."
                             }
                           />
                         </div>
