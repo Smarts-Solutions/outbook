@@ -2073,8 +2073,13 @@ const getSubmissionsForApprovals = async (staffUserId, status = null) => {
                 }
 
                 rows.forEach((r) => {
-                    const exactKey = `${r.customer_id}_${r.client_id ?? 'null'}`;
-                    r.credit_note = cnByCustomerClient.get(exactKey) || cnByCustomer.get(Number(r.customer_id)) || null;
+                    const embeddedCN = r.calc_json?.independent_credit_note || null;
+                    if (embeddedCN && (embeddedCN.description || embeddedCN.units != null)) {
+                        r.credit_note = embeddedCN;
+                    } else {
+                        const exactKey = `${r.customer_id}_${r.client_id ?? 'null'}`;
+                        r.credit_note = cnByCustomerClient.get(exactKey) || cnByCustomer.get(Number(r.customer_id)) || null;
+                    }
                 });
             }
         }

@@ -263,7 +263,7 @@ export const SubmitBilling = () => {
   const [draftCreditNotes, setDraftCreditNotes] = useState({});
 
   // Credit Note Inline Card State (independent, saved in billing_submissions)
-  const initialEditCN = editData?.credit_note || null;
+  const initialEditCN = editData?.calc_json?.independent_credit_note || editData?.credit_note || null;
   const [showIndependentCN, setShowIndependentCN] = useState(false);
   const [savedIndependentCN, setSavedIndependentCN] = useState(
     initialEditCN?.id
@@ -327,57 +327,33 @@ export const SubmitBilling = () => {
       return;
     }
 
-    const token = getAuthToken();
-    const isUpdate = Boolean(savedIndependentCN?.id);
-    const payload = {
-      id: savedIndependentCN?.id || null,
-      customer_id: practice.value,
-      client_id: filterClients?.length === 1 ? filterClients[0].value : null,
-      engagement_model:
-        Array.isArray(selectedEngagement) && selectedEngagement.length > 0
-          ? selectedEngagement.map((m) => m.label).join(", ")
-          : selectedEngagement?.label || null,
-      billing_month: billingMonth || activeBillingMonth,
-      reason: cnReference.trim(),
-      is_independent: true,
-      line_items: [
-        {
-          description: String(cnDescription).trim(),
-          service_account: String(cnReference || "").trim(),
-          units: Number(cnUnits),
-          value: Number(cnValue),
-          vat_percent: cnVat === "" ? 0 : Number(cnVat),
-        },
-      ],
-    };
+    const units = Number(cnUnits) || 0;
+    const value = Number(cnValue) || 0;
+    const vatPercent = cnVat === "" ? 0 : Number(cnVat) || 0;
+    const subtotal = Number((units * value).toFixed(2));
+    const vatAmount = Number((subtotal * (vatPercent / 100)).toFixed(2));
+    const totalCredit = Number((subtotal + vatAmount).toFixed(2));
+    const isUpdate = Boolean(savedIndependentCN);
 
-    try {
-      setSavingIndependentCN(true);
-      const res = await createCreditNoteBilling(payload, token);
-      if (res?.status) {
-        const cnId = res?.data?.id || savedIndependentCN?.id;
-        setSavedIndependentCN({
-          id: cnId,
-          description: String(cnDescription).trim(),
-          units: cnUnits,
-          value: cnValue,
-          vat: cnVat,
-          reference: cnReference.trim(),
-        });
-        sweatalert.fire(
-          "Success",
-          res.message || (isUpdate ? "Credit note updated successfully." : "Credit note added successfully."),
-          "success"
-        );
-        setShowIndependentCN(false);
-      } else {
-        sweatalert.fire("Error", res?.message || "Failed to save credit note.", "error");
-      }
-    } catch (err) {
-      sweatalert.fire("Error", err?.message || "Something went wrong.", "error");
-    } finally {
-      setSavingIndependentCN(false);
-    }
+    setSavedIndependentCN({
+      id: savedIndependentCN?.id || Date.now(),
+      is_independent: true,
+      description: String(cnDescription).trim(),
+      units,
+      value,
+      vat: cnVat,
+      vat_percent: vatPercent,
+      vat_amount: vatAmount,
+      total_credit: totalCredit,
+      reference: cnReference.trim(),
+      remark: cnReference.trim(),
+    });
+    sweatalert.fire(
+      "Success",
+      isUpdate ? "Credit note updated. Save or submit the billing to persist." : "Credit note added. Save or submit the billing to persist.",
+      "success"
+    );
+    setShowIndependentCN(false);
   };
 
   const handleDraftCreditNoteChange = (row, value) => {
@@ -2388,6 +2364,7 @@ export const SubmitBilling = () => {
             return filterServices.some((fs) => String(fs.value) === sId);
           })
         ).map((j) => ({ value: j.value, label: j.label, client_id: j.client_id, service_id: j.service_id, budgeted_hours: editedBudgetedHoursRef.current[Number(j.value)] ?? j.budgeted_hours ?? j.raw_job?.budgeted_hours ?? j.raw_job?.total_hours ?? null, raw_job: j.raw_job || null })),
+        independent_credit_note: savedIndependentCN || null,
         selected_incomplete_jobs: (Array.isArray(selectedIncompleteJob) && selectedIncompleteJob.length > 0
           ? selectedIncompleteJob
           : tableJobs.filter((j) => {
