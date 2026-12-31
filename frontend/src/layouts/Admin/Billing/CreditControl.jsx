@@ -770,6 +770,69 @@ const CreditControl = () => {
       ),
     },
     {
+      name: "Credit Note Units",
+      selector: (row) => (row.credit_note?.units != null ? row.credit_note.units : "-"),
+      sortable: true,
+      minWidth: "145px",
+      cell: (row) =>
+        row.credit_note?.units != null ? (
+          <span className="text-dark">{row.credit_note.units}</span>
+        ) : (
+          <span className="text-muted">-</span>
+        ),
+    },
+    {
+      name: "Credit Note Value (£)",
+      selector: (row) =>
+        row.credit_note?.value != null ? parseFloat(row.credit_note.value).toFixed(2) : "-",
+      sortable: true,
+      minWidth: "165px",
+      cell: (row) =>
+        row.credit_note?.value != null ? (
+          <span className="text-dark">£{parseFloat(row.credit_note.value).toFixed(2)}</span>
+        ) : (
+          <span className="text-muted">-</span>
+        ),
+    },
+    {
+      name: "Credit Note VAT (%)",
+      selector: (row) =>
+        row.credit_note?.vat_percent != null ? `${row.credit_note.vat_percent}%` : "-",
+      sortable: true,
+      minWidth: "155px",
+      cell: (row) =>
+        row.credit_note?.vat_percent != null ? (
+          <span className="text-dark">{row.credit_note.vat_percent}%</span>
+        ) : (
+          <span className="text-muted">-</span>
+        ),
+    },
+    {
+      name: "Credit Note Total Credit",
+      selector: (row) =>
+        row.credit_note?.total_credit != null ? parseFloat(row.credit_note.total_credit).toFixed(2) : "-",
+      sortable: true,
+      minWidth: "180px",
+      cell: (row) =>
+        row.credit_note?.total_credit != null ? (
+          <span className="text-info fw-semibold">
+            £{parseFloat(row.credit_note.total_credit).toFixed(2)}
+          </span>
+        ) : (
+          <span className="text-muted">-</span>
+        ),
+    },
+    {
+      name: "Credit Note Description",
+      selector: (row) => row.credit_note?.description || "-",
+      omit: true,
+    },
+    {
+      name: "Credit Note Reference",
+      selector: (row) => row.credit_note?.reference || "-",
+      omit: true,
+    },
+    {
       name: "Status",
       selector: (row) => {
         const st = (row.status || "").toLowerCase().trim();
@@ -1412,7 +1475,6 @@ const CreditControl = () => {
                           <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Billing Period</th>
                           <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Period Date</th>
                           <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Status</th>
-                          <th className="py-2 px-3 text-secondary text-uppercase" style={{ fontSize: "11px", whiteSpace: "nowrap" }}>Credit Note (£)</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1442,9 +1504,6 @@ const CreditControl = () => {
                                   {statusTxt}
                                 </span>
                               </td>
-                              <td className="px-3 py-2 fw-semibold" style={{ whiteSpace: "nowrap" }}>
-                                {j.credit_note ? `£${Number(j.credit_note.credit_amount || 0).toFixed(2)}` : "—"}
-                              </td>
                             </tr>
                           );
                         })}
@@ -1454,6 +1513,59 @@ const CreditControl = () => {
                 </div>
               );
             })()}
+
+            {/* Credit Note Details Box */}
+            <div className="mb-3">
+              <h6 className="fw-bold text-dark mb-2 fs-14">Credit Note Details</h6>
+              <div className="rounded border overflow-hidden">
+                <div className="row g-0 text-center border-bottom" style={{ backgroundColor: "#f1f5f9" }}>
+                  <div className="col-3 py-2 px-3 border-end">
+                    <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "11px" }}>Units</div>
+                    <div className="fw-bold text-dark mt-1" style={{ fontSize: "13.5px" }}>
+                      {viewDetailsModal.credit_note?.units != null ? viewDetailsModal.credit_note.units : "-"}
+                    </div>
+                  </div>
+                  <div className="col-3 py-2 px-3 border-end">
+                    <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "11px" }}>Value (£)</div>
+                    <div className="fw-bold text-dark mt-1" style={{ fontSize: "13.5px" }}>
+                      {viewDetailsModal.credit_note?.value != null
+                        ? `£${parseFloat(viewDetailsModal.credit_note.value).toFixed(2)}`
+                        : "-"}
+                    </div>
+                  </div>
+                  <div className="col-3 py-2 px-3 border-end">
+                    <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "11px" }}>VAT (%)</div>
+                    <div className="fw-bold text-dark mt-1" style={{ fontSize: "13.5px" }}>
+                      {viewDetailsModal.credit_note?.vat_percent != null
+                        ? `${viewDetailsModal.credit_note.vat_percent}%`
+                        : "-"}
+                    </div>
+                  </div>
+                  <div className="col-3 py-2 px-3">
+                    <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "11px" }}>Total Credit (£)</div>
+                    <div className="fw-bold text-info mt-1" style={{ fontSize: "14px" }}>
+                      {viewDetailsModal.credit_note?.total_credit != null
+                        ? `£${parseFloat(viewDetailsModal.credit_note.total_credit).toFixed(2)}`
+                        : "-"}
+                    </div>
+                  </div>
+                </div>
+                <div className="p-3 d-flex flex-column gap-2 bg-white">
+                  <div className="rounded p-2 px-3" style={{ backgroundColor: "#f0f9ff", border: "1px solid #e0f2fe" }}>
+                    <div className="fw-bold text-info mb-1" style={{ fontSize: "12px" }}>Description:</div>
+                    <div className="text-dark" style={{ fontSize: "13px", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                      {viewDetailsModal.credit_note?.description || "-"}
+                    </div>
+                  </div>
+                  <div className="rounded p-2 px-3" style={{ backgroundColor: "#f8fafc", border: "1px solid #e2e8f0" }}>
+                    <div className="fw-bold text-secondary mb-1" style={{ fontSize: "12px" }}>Reference:</div>
+                    <div className="text-dark" style={{ fontSize: "13px", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                      {viewDetailsModal.credit_note?.reference || "-"}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
 
             {/* Breakdown per model if structured */}
             {viewDetailsModal.calc_json && typeof viewDetailsModal.calc_json === "object" ? (

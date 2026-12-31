@@ -2023,6 +2023,60 @@ const getSubmissionsForApprovals = async (staffUserId, status = null) => {
                     r.can_manage = 0;
                 }
             });
+
+            // Attach latest Credit Note (if any) from billing_submissions for each customer/client
+            const customerIds = [...new Set(rows.map((r) => Number(r.customer_id)).filter(Boolean))];
+            if (customerIds.length > 0) {
+                const cnPlaceholders = customerIds.map(() => '?').join(',');
+                const [cnRows] = await pool.execute(
+                    `SELECT id, customer_id, client_id, calc_json, gross_amount, net_amount, remark, submitted_at
+                     FROM billing_submissions
+                     WHERE record_type = 'credit_note' AND customer_id IN (${cnPlaceholders})
+                     ORDER BY id DESC`,
+                    customerIds
+                );
+
+                const cnByCustomerClient = new Map();
+                const cnByCustomer = new Map();
+
+                for (const cn of cnRows) {
+                    let parsed = {};
+                    try {
+                        parsed = typeof cn.calc_json === 'string' ? JSON.parse(cn.calc_json) : (cn.calc_json || {});
+                    } catch (e) {
+                        parsed = {};
+                    }
+                    const firstItem = Array.isArray(parsed.line_items) && parsed.line_items.length > 0
+                        ? parsed.line_items[0]
+                        : null;
+
+                    const cnObj = {
+                        id: cn.id,
+                        is_independent: Boolean(parsed.is_independent),
+                        description: firstItem?.description || cn.remark || '',
+                        units: firstItem?.units ?? null,
+                        value: firstItem?.unit_value ?? firstItem?.value ?? null,
+                        vat_percent: firstItem?.vat_percent ?? 0,
+                        total_credit: Number(cn.net_amount ?? parsed.grand_total ?? cn.gross_amount ?? 0),
+                        reference: firstItem?.service_account || cn.remark || '',
+                        remark: cn.remark || '',
+                        submitted_at: cn.submitted_at,
+                    };
+
+                    const ccKey = `${cn.customer_id}_${cn.client_id ?? 'null'}`;
+                    if (!cnByCustomerClient.has(ccKey)) {
+                        cnByCustomerClient.set(ccKey, cnObj);
+                    }
+                    if (!cnByCustomer.has(Number(cn.customer_id))) {
+                        cnByCustomer.set(Number(cn.customer_id), cnObj);
+                    }
+                }
+
+                rows.forEach((r) => {
+                    const exactKey = `${r.customer_id}_${r.client_id ?? 'null'}`;
+                    r.credit_note = cnByCustomerClient.get(exactKey) || cnByCustomer.get(Number(r.customer_id)) || null;
+                });
+            }
         }
 
         return { status: true, data: rows };
@@ -2888,6 +2942,7 @@ const getBillingDashboardMetrics = async (staffUserId) => {
 const createCreditNote = async (data) => {
     try {
         const {
+            id = null,
             customer_id,
             client_id = null,
             job_id = null,
@@ -2963,6 +3018,34 @@ const createCreditNote = async (data) => {
         }
 
         const calcJson = JSON.stringify(calcJsonObj);
+
+        if (id) {
+            await pool.execute(
+                `UPDATE billing_submissions
+                 SET customer_id = ?, client_id = ?, service_id = ?, job_id = ?, engagement_model = ?,
+                     calc_json = ?, gross_amount = ?, net_amount = ?, remark = ?, submitted_by = ?, submitted_at = NOW()
+                 WHERE id = ? AND record_type = 'credit_note'`,
+                [
+                    customer_id,
+                    client_id,
+                    service_id,
+                    job_id,
+                    engagement_model,
+                    calcJson,
+                    grossAmt,
+                    netAmt,
+                    reason,
+                    created_by,
+                    id,
+                ]
+            );
+
+            return {
+                status: true,
+                message: 'Credit note updated successfully',
+                data: { id: Number(id), subtotal: grossAmt, net_amount: netAmt }
+            };
+        }
 
         const [result] = await pool.execute(
             `INSERT INTO billing_submissions

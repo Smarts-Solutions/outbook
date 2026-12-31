@@ -262,21 +262,51 @@ export const SubmitBilling = () => {
   // Credit Note State (inline table input)
   const [draftCreditNotes, setDraftCreditNotes] = useState({});
 
-  // Credit Note Modal State (independent, saved in billing_submissions)
+  // Credit Note Inline Card State (independent, saved in billing_submissions)
+  const initialEditCN = editData?.credit_note || null;
   const [showIndependentCN, setShowIndependentCN] = useState(false);
-  const [cnDescription, setCnDescription] = useState("");
-  const [cnUnits, setCnUnits] = useState("");
-  const [cnValue, setCnValue] = useState("");
-  const [cnVat, setCnVat] = useState("");
-  const [cnReference, setCnReference] = useState("");
+  const [savedIndependentCN, setSavedIndependentCN] = useState(
+    initialEditCN?.id
+      ? {
+          id: initialEditCN.id,
+          description: initialEditCN.description || "",
+          units: initialEditCN.units ?? "",
+          value: initialEditCN.value ?? "",
+          vat: initialEditCN.vat_percent ?? "",
+          reference: initialEditCN.reference || "",
+        }
+      : null
+  );
+  const [cnDescription, setCnDescription] = useState(initialEditCN?.description || "");
+  const [cnUnits, setCnUnits] = useState(initialEditCN?.units ?? "");
+  const [cnValue, setCnValue] = useState(initialEditCN?.value ?? "");
+  const [cnVat, setCnVat] = useState(initialEditCN?.vat_percent ?? "");
+  const [cnReference, setCnReference] = useState(initialEditCN?.reference || "");
   const [savingIndependentCN, setSavingIndependentCN] = useState(false);
 
-  const resetIndependentCNForm = () => {
-    setCnDescription("");
-    setCnUnits("");
-    setCnValue("");
-    setCnVat("");
-    setCnReference("");
+  const handleToggleIndependentCN = () => {
+    setShowIndependentCN((prev) => {
+      const next = !prev;
+      if (next && savedIndependentCN) {
+        setCnDescription(savedIndependentCN.description || "");
+        setCnUnits(savedIndependentCN.units ?? "");
+        setCnValue(savedIndependentCN.value ?? "");
+        setCnVat(savedIndependentCN.vat ?? "");
+        setCnReference(savedIndependentCN.reference || "");
+      }
+      return next;
+    });
+  };
+
+  const handleCancelIndependentCN = () => {
+    if (savedIndependentCN) {
+      setCnDescription(savedIndependentCN.description || "");
+      setCnUnits(savedIndependentCN.units ?? "");
+      setCnValue(savedIndependentCN.value ?? "");
+      setCnVat(savedIndependentCN.vat ?? "");
+      setCnReference(savedIndependentCN.reference || "");
+    }
+    setShowIndependentCN(false);
   };
 
   const handleSaveIndependentCN = async () => {
@@ -298,7 +328,9 @@ export const SubmitBilling = () => {
     }
 
     const token = getAuthToken();
+    const isUpdate = Boolean(savedIndependentCN?.id);
     const payload = {
+      id: savedIndependentCN?.id || null,
       customer_id: practice.value,
       client_id: filterClients?.length === 1 ? filterClients[0].value : null,
       engagement_model:
@@ -323,11 +355,23 @@ export const SubmitBilling = () => {
       setSavingIndependentCN(true);
       const res = await createCreditNoteBilling(payload, token);
       if (res?.status) {
-        sweatalert.fire("Success", res.message || "Credit note applied successfully.", "success");
-        resetIndependentCNForm();
+        const cnId = res?.data?.id || savedIndependentCN?.id;
+        setSavedIndependentCN({
+          id: cnId,
+          description: String(cnDescription).trim(),
+          units: cnUnits,
+          value: cnValue,
+          vat: cnVat,
+          reference: cnReference.trim(),
+        });
+        sweatalert.fire(
+          "Success",
+          res.message || (isUpdate ? "Credit note updated successfully." : "Credit note added successfully."),
+          "success"
+        );
         setShowIndependentCN(false);
       } else {
-        sweatalert.fire("Error", res?.message || "Failed to apply credit note.", "error");
+        sweatalert.fire("Error", res?.message || "Failed to save credit note.", "error");
       }
     } catch (err) {
       sweatalert.fire("Error", err?.message || "Something went wrong.", "error");
@@ -374,7 +418,28 @@ export const SubmitBilling = () => {
   const [loadingJobs, setLoadingJobs] = useState(false);
   const [incompleteJobsList, setIncompleteJobsList] = useState([]);
   const [filterServices, setFilterServices] = useState([]);
-  const [filterClients, setFilterClients] = useState([]);
+  const [filterClients, setFilterClients] = useState(() => {
+    if (!editData) return [];
+    const clientMap = new Map();
+    const editJobs = [
+      ...(Array.isArray(editData?.calc_json?.selected_jobs) ? editData.calc_json.selected_jobs : []),
+      ...(Array.isArray(editData?.calc_json?.selected_incomplete_jobs) ? editData.calc_json.selected_incomplete_jobs : []),
+    ];
+    editJobs.forEach((j) => {
+      const cId = j?.client_id ?? j?.raw_job?.client_id;
+      const cName = j?.raw_job?.client_name ?? j?.client_name;
+      if (cId && cName && !clientMap.has(String(cId))) {
+        clientMap.set(String(cId), { value: cId, label: cName });
+      }
+    });
+    if (clientMap.size === 0 && editData?.client_id) {
+      clientMap.set(String(editData.client_id), {
+        value: editData.client_id,
+        label: editData.client_name || `Client #${editData.client_id}`,
+      });
+    }
+    return Array.from(clientMap.values());
+  });
   const [selectedIncompleteJob, setSelectedIncompleteJob] = useState([]);
   const [loadingIncompleteJobs, setLoadingIncompleteJobs] = useState(false);
 
@@ -2941,18 +3006,24 @@ export const SubmitBilling = () => {
                             type="button"
                             className="btn btn-info text-white d-inline-flex align-items-center justify-content-center gap-2 fw-semibold shadow-sm"
                             disabled={!practice?.value}
-                            title={!practice?.value ? "Select customer first" : "Credit Note"}
-                            onClick={() => setShowIndependentCN((prev) => !prev)}
+                            title={
+                              !practice?.value
+                                ? "Select customer first"
+                                : savedIndependentCN
+                                  ? "View Credit Note"
+                                  : "Credit Note"
+                            }
+                            onClick={handleToggleIndependentCN}
                             style={{
                               borderRadius: "6px",
                               padding: "8px 20px",
                               fontSize: "14px",
                               height: "38px",
-                              minWidth: "150px",
+                              minWidth: "160px",
                             }}
                           >
                             <FilePlus2 size={16} />
-                            Credit Note
+                            {savedIndependentCN ? "View Credit Note" : "Credit Note"}
                           </button>
                         </div>
 
@@ -2988,7 +3059,7 @@ export const SubmitBilling = () => {
                         >
                           <div>
                             <h6 className="fw-bold mb-0" style={{ color: "#344767", fontSize: "15px" }}>
-                              Add Credit Note
+                              {savedIndependentCN ? "View / Update Credit Note" : "Add Credit Note"}
                             </h6>
                             {clientLabel && (
                               <small className="text-muted" style={{ fontSize: "12px" }}>
@@ -3001,7 +3072,7 @@ export const SubmitBilling = () => {
                             className="btn-close"
                             aria-label="Close"
                             disabled={savingIndependentCN}
-                            onClick={() => setShowIndependentCN(false)}
+                            onClick={handleCancelIndependentCN}
                           />
                         </div>
 
@@ -3108,7 +3179,7 @@ export const SubmitBilling = () => {
                                 lineHeight: 1.2,
                               }}
                               disabled={savingIndependentCN}
-                              onClick={() => setShowIndependentCN(false)}
+                              onClick={handleCancelIndependentCN}
                             >
                               <X size={14} strokeWidth={2.5} style={{ display: "block", flexShrink: 0 }} />
                               <span>Cancel</span>
@@ -3124,7 +3195,13 @@ export const SubmitBilling = () => {
                               disabled={savingIndependentCN}
                               onClick={handleSaveIndependentCN}
                             >
-                              {savingIndependentCN ? "Adding..." : "Add Credit Note"}
+                              {savingIndependentCN
+                                ? savedIndependentCN
+                                  ? "Updating..."
+                                  : "Adding..."
+                                : savedIndependentCN
+                                  ? "Update Credit Note"
+                                  : "Add Credit Note"}
                             </button>
                           </div>
                         </div>
@@ -3150,8 +3227,12 @@ export const SubmitBilling = () => {
                         (editData?.job_id && Number(editData.job_id) === Number(j.value)) ||
                         (Array.isArray(selectedJob) &&
                           selectedJob.some((sel) => Number(sel.value) === Number(j.value))) ||
+                        (Array.isArray(selectedIncompleteJob) &&
+                          selectedIncompleteJob.some((sel) => Number(sel.value) === Number(j.value))) ||
                         (Array.isArray(editData?.calc_json?.selected_jobs) &&
-                          editData.calc_json.selected_jobs.some((sel) => Number(sel.value) === Number(j.value)));
+                          editData.calc_json.selected_jobs.some((sel) => Number(sel.value) === Number(j.value))) ||
+                        (Array.isArray(editData?.calc_json?.selected_incomplete_jobs) &&
+                          editData.calc_json.selected_incomplete_jobs.some((sel) => Number(sel.value) === Number(j.value)));
                       const isAlreadyInBilling = [
                         "draft",
                         "submitted for approval",
@@ -3393,8 +3474,12 @@ export const SubmitBilling = () => {
                         (editData?.job_id && Number(editData.job_id) === Number(j.value)) ||
                         (Array.isArray(selectedJob) &&
                           selectedJob.some((sel) => Number(sel.value) === Number(j.value))) ||
+                        (Array.isArray(selectedIncompleteJob) &&
+                          selectedIncompleteJob.some((sel) => Number(sel.value) === Number(j.value))) ||
                         (Array.isArray(editData?.calc_json?.selected_jobs) &&
-                          editData.calc_json.selected_jobs.some((sel) => Number(sel.value) === Number(j.value)));
+                          editData.calc_json.selected_jobs.some((sel) => Number(sel.value) === Number(j.value))) ||
+                        (Array.isArray(editData?.calc_json?.selected_incomplete_jobs) &&
+                          editData.calc_json.selected_incomplete_jobs.some((sel) => Number(sel.value) === Number(j.value)));
                       const isAlreadyInBilling = [
                         "draft",
                         "submitted for approval",
@@ -4403,20 +4488,24 @@ export const SubmitBilling = () => {
                     </div>
 
                     <div className="timesheet-submit-div-right">
-                      {/* Save Draft Button (Exact match with Timesheet Save button) */}
-                      {(!editSubmissionId || !editStatus || String(editStatus).toLowerCase() === "draft") && (
-                        <button
-                          type="button"
-                          className="btn btn-info text-white d-flex align-items-center gap-2"
-                          disabled={grandTotal <= 0 || submitting}
-                          onClick={() => handleSubmit("save")}
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-check">
-                            <path d="M20 6 9 17l-5-5"></path>
-                          </svg>
-                          {submitting && saveAction === "save" ? "Saving..." : "Save Draft"}
-                        </button>
-                      )}
+                      {/* Save Draft / Update & Save Button */}
+                      <button
+                        type="button"
+                        className="btn btn-info text-white d-flex align-items-center gap-2"
+                        disabled={grandTotal <= 0 || submitting}
+                        onClick={() => handleSubmit("save")}
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-check">
+                          <path d="M20 6 9 17l-5-5"></path>
+                        </svg>
+                        {submitting && saveAction === "save"
+                          ? editSubmissionId
+                            ? "Updating..."
+                            : "Saving..."
+                          : editSubmissionId
+                            ? "Update & Save"
+                            : "Save Draft"}
+                      </button>
 
                       {/* Submit for Approval Button (Exact match with Timesheet Submit button) */}
                       <button

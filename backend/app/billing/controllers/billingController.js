@@ -564,6 +564,7 @@ const updateCreditControlRemark = async (req, res) => {
 const createCreditNote = async (req, res) => {
     try {
         const {
+            id,
             customer_id,
             client_id,
             job_id,
@@ -606,6 +607,7 @@ const createCreditNote = async (req, res) => {
 
         const created_by = req.user?.id || req.body?.StaffUserId || null;
         const result = await billingModel.createCreditNote({
+            id: id || null,
             customer_id,
             client_id: client_id || null,
             job_id: isIndep ? null : job_id,
