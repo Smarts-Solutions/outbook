@@ -257,6 +257,8 @@ export const SubmitBilling = () => {
   const [checkedJobIds, setCheckedJobIds] = useState([]);
   const [jobTablePage, setJobTablePage] = useState(1);
   const [jobTableRowsPerPage, setJobTableRowsPerPage] = useState(10);
+  const [incompleteTablePage, setIncompleteTablePage] = useState(1);
+  const [incompleteTableRowsPerPage, setIncompleteTableRowsPerPage] = useState(10);
   const [visibleIncompleteCount, setVisibleIncompleteCount] = useState(20);
 
   // Credit Note State (inline table input)
@@ -348,11 +350,25 @@ export const SubmitBilling = () => {
   };
 
   const handleDeleteIndependentCN = (id) => {
-    setIndependentCNList((prev) => prev.filter((item) => item.id !== id));
-    if (editingCNId === id) {
-      resetCNForm();
-      setShowIndependentCN(false);
-    }
+    sweatalert
+      .fire({
+        title: "Are you sure?",
+        text: "Do you want to delete this credit note?",
+        icon: "warning",
+        showCancelButton: true,
+        confirmButtonColor: "#dc3545",
+        cancelButtonColor: "#6c757d",
+        confirmButtonText: "Yes, delete it",
+        cancelButtonText: "Cancel",
+      })
+      .then((result) => {
+        if (!result.isConfirmed) return;
+        setIndependentCNList((prev) => prev.filter((item) => item.id !== id));
+        if (editingCNId === id) {
+          resetCNForm();
+          setShowIndependentCN(false);
+        }
+      });
   };
 
   const handleCancelIndependentCN = () => {
@@ -479,7 +495,21 @@ export const SubmitBilling = () => {
     }
     return Array.from(clientMap.values());
   });
-  const [filterIncompleteClients, setFilterIncompleteClients] = useState([]);
+  const [filterIncompleteClients, setFilterIncompleteClients] = useState(() => {
+    if (!editData) return [];
+    const clientMap = new Map();
+    const editIncJobs = Array.isArray(editData?.calc_json?.selected_incomplete_jobs)
+      ? editData.calc_json.selected_incomplete_jobs
+      : [];
+    editIncJobs.forEach((j) => {
+      const cId = j?.client_id ?? j?.raw_job?.client_id;
+      const cName = j?.raw_job?.client_name ?? j?.client_name;
+      if (cId && cName && !clientMap.has(String(cId))) {
+        clientMap.set(String(cId), { value: cId, label: cName });
+      }
+    });
+    return Array.from(clientMap.values());
+  });
   const [selectedIncompleteJob, setSelectedIncompleteJob] = useState([]);
   const [loadingIncompleteJobs, setLoadingIncompleteJobs] = useState(false);
 
@@ -1061,8 +1091,30 @@ export const SubmitBilling = () => {
     fetchClientServices();
   }, [selectedClient]);
 
+  const prevJobsPracticeIdRef = useRef(practice?.value ?? null);
+
   // Fetch Completed Jobs when Customer (practice) is selected
   useEffect(() => {
+    const currentPracticeId = practice?.value ?? null;
+    if (prevJobsPracticeIdRef.current !== null && prevJobsPracticeIdRef.current !== currentPracticeId) {
+      setCheckedJobIds([]);
+      setSelectedJob([]);
+      setSelectedIncompleteJob([]);
+      setTableJobs([]);
+      setIncompleteJobsList([]);
+      setFilterServices([]);
+      setFilterClients([]);
+      setFilterIncompleteClients([]);
+      setJobTablePage(1);
+      setIncompleteTablePage(1);
+      editedBudgetedHoursRef.current = {};
+      setDraftCreditNotes({});
+      setIndependentCNList([]);
+      setShowIndependentCN(false);
+      resetCNForm();
+    }
+    prevJobsPracticeIdRef.current = currentPracticeId;
+
     if (!practice?.value) {
       setJobsList([]);
       setTableJobs([]);
@@ -2956,8 +3008,27 @@ export const SubmitBilling = () => {
                             options={availableServiceOptions}
                             value={filterServices}
                             onChange={(selected) => {
-                              setFilterServices(Array.isArray(selected) ? selected : []);
+                              const nextServices = Array.isArray(selected) ? selected : [];
+                              setFilterServices(nextServices);
                               setJobTablePage(1);
+                              if (nextServices.length > 0) {
+                                const allowedServiceIds = nextServices.map((s) => String(s.value));
+                                setCheckedJobIds((prev) =>
+                                  prev.filter((id) => {
+                                    const job =
+                                      tableJobs.find((j) => Number(j.value) === Number(id)) ||
+                                      incompleteJobsList.find((j) => Number(j.value) === Number(id));
+                                    if (!job) {
+                                      delete editedBudgetedHoursRef.current[Number(id)];
+                                      return false;
+                                    }
+                                    const sId = String(job.service_id ?? job.raw_job?.service_id ?? "");
+                                    const keep = allowedServiceIds.includes(sId);
+                                    if (!keep) delete editedBudgetedHoursRef.current[Number(id)];
+                                    return keep;
+                                  })
+                                );
+                              }
                             }}
                             placeholder={
                               !practice?.value
@@ -2991,6 +3062,21 @@ export const SubmitBilling = () => {
                               const nextClients = Array.isArray(selected) ? selected : [];
                               setFilterClients(nextClients);
                               setJobTablePage(1);
+                              if (nextClients.length > 0) {
+                                const allowedClientIds = nextClients.map((c) => String(c.value));
+                                setCheckedJobIds((prev) =>
+                                  prev.filter((id) => {
+                                    const completedJob = tableJobs.find(
+                                      (j) => !j._isIncomplete && Number(j.value) === Number(id)
+                                    );
+                                    if (!completedJob) return true; // leave incomplete jobs untouched
+                                    const cId = String(completedJob.client_id ?? completedJob.raw_job?.client_id ?? "");
+                                    const keep = allowedClientIds.includes(cId);
+                                    if (!keep) delete editedBudgetedHoursRef.current[Number(id)];
+                                    return keep;
+                                  })
+                                );
+                              }
                             }}
                             placeholder={
                               !practice?.value
@@ -3361,10 +3447,13 @@ export const SubmitBilling = () => {
                       };
                     });
 
-                    const incompleteIds = incompleteTableData.map((r) => r.job_value);
+                    const incStartIndex = (incompleteTablePage - 1) * incompleteTableRowsPerPage;
+                    const incompletePageIds = incompleteTableData
+                      .slice(incStartIndex, incStartIndex + incompleteTableRowsPerPage)
+                      .map((r) => r.job_value);
                     const isAllIncompleteSelected =
-                      incompleteIds.length > 0 &&
-                      incompleteIds.every((id) => checkedJobIds.includes(id));
+                      incompletePageIds.length > 0 &&
+                      incompletePageIds.every((id) => checkedJobIds.includes(id));
 
                     const incompleteColumns = [
                       {
@@ -3375,12 +3464,12 @@ export const SubmitBilling = () => {
                             checked={isAllIncompleteSelected}
                             onChange={(e) => {
                               if (e.target.checked) {
-                                setCheckedJobIds((prev) => Array.from(new Set([...prev, ...incompleteIds])));
+                                setCheckedJobIds((prev) => Array.from(new Set([...prev, ...incompletePageIds])));
                               } else {
-                                setCheckedJobIds((prev) => prev.filter((id) => !incompleteIds.includes(id)));
+                                setCheckedJobIds((prev) => prev.filter((id) => !incompletePageIds.includes(id)));
                               }
                             }}
-                            title="Select All Incomplete Jobs"
+                            title="Select All on This Page"
                           />
                         ),
                         width: "50px",
@@ -3521,7 +3610,23 @@ export const SubmitBilling = () => {
                               options={incClientOptions}
                               value={filterIncompleteClients}
                               onChange={(selected) => {
-                                setFilterIncompleteClients(Array.isArray(selected) ? selected : []);
+                                const nextIncClients = Array.isArray(selected) ? selected : [];
+                                setFilterIncompleteClients(nextIncClients);
+                                if (nextIncClients.length > 0) {
+                                  const allowedIncClientIds = nextIncClients.map((c) => String(c.value));
+                                  setCheckedJobIds((prev) =>
+                                    prev.filter((id) => {
+                                      const incJob =
+                                        incompleteJobsList.find((j) => Number(j.value) === Number(id)) ||
+                                        tableJobs.find((j) => j._isIncomplete && Number(j.value) === Number(id));
+                                      if (!incJob) return true; // leave completed jobs untouched
+                                      const cId = String(incJob.client_id ?? incJob.raw_job?.client_id ?? "");
+                                      const keep = allowedIncClientIds.includes(cId);
+                                      if (!keep) delete editedBudgetedHoursRef.current[Number(id)];
+                                      return keep;
+                                    })
+                                  );
+                                }
                               }}
                               placeholder={
                                 !practice?.value
@@ -3741,177 +3846,144 @@ export const SubmitBilling = () => {
                         })()}
 
                         {independentCNList.length > 0 && (
-                          <div className="card border shadow-sm mb-3 bg-white" style={{ borderRadius: "8px", borderColor: "#dee2e6", overflow: "hidden" }}>
-                            <div
-                              className="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center"
-                              style={{ borderBottom: "1px solid #dee2e6" }}
-                            >
-                              <span className="fw-semibold" style={{ fontSize: "13.5px", color: "#344767" }}>
-                                Added Credit Notes ({independentCNList.length})
-                              </span>
-                            
+                          <div className="rounded-3 border bg-white overflow-hidden mb-3" style={{ borderColor: "#e2e8f0" }}>
+                            <div className="px-3 py-3 border-bottom bg-white" style={{ borderColor: "#e2e8f0" }}>
+                              <h6 className="fw-bold text-dark mb-0" style={{ fontSize: "15px" }}>
+                                Credit Note Details ({independentCNList.length})
+                              </h6>
+                              <div className="text-muted mt-1" style={{ fontSize: "12px" }}>
+                                Click any row to expand
+                              </div>
                             </div>
-                            <div className="table-responsive">
-                              <table className="table table-sm table-hover align-middle mb-0 bg-white" style={{ fontSize: "13px", tableLayout: "fixed", width: "100%" }}>
-                                <thead className="table-light">
-                                  <tr style={{ color: "#344767" }}>
-                                    <th className="px-3 py-2" style={{ width: "44px" }}>#</th>
-                                    <th className="py-2 pe-3" style={{ width: "26%" }}>Description</th>
-                                    <th className="py-2 text-end text-nowrap" style={{ width: "80px" }}>Units</th>
-                                    <th className="py-2 text-end text-nowrap" style={{ width: "95px" }}>Value (£)</th>
-                                    <th className="py-2 text-end text-nowrap" style={{ width: "75px" }}>VAT (%)</th>
-                                    <th className="py-2 pe-4 text-end text-nowrap" style={{ width: "130px" }}>Total (£)</th>
-                                    <th className="py-2 ps-2 pe-3" style={{ width: "20%" }}>Reference</th>
-                                    <th className="py-2 text-center px-3 text-nowrap" style={{ width: "110px" }}>Actions</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {independentCNList.map((cn, idx) => (
-                                    <tr key={cn.id || idx} className="bg-white">
-                                      <td className="px-3 py-2 text-muted">{idx + 1}</td>
-                                      <td className="py-2 pe-3">
-                                        <div
-                                          title={cn.description}
-                                          className="text-truncate"
-                                          style={{ maxWidth: "100%" }}
-                                        >
-                                          {cn.description}
-                                        </div>
-                                      </td>
-                                      <td className="py-2 text-end text-nowrap">{cn.units}</td>
-                                      <td className="py-2 text-end text-nowrap">£{Number(cn.value || 0).toFixed(2)}</td>
-                                      <td className="py-2 text-end text-nowrap">{Number(cn.vat_percent ?? cn.vat ?? 0)}%</td>
-                                      <td className="py-2 pe-4 text-end fw-semibold text-nowrap">£{Number(cn.total_credit || 0).toFixed(2)}</td>
-                                      <td className="py-2 ps-2 pe-3">
-                                        <div
-                                          title={cn.reference || ""}
-                                          className="text-truncate"
+                            <div>
+                              {independentCNList.map((cn, idx) => (
+                                <details
+                                  key={cn.id || idx}
+                                  className={idx > 0 ? "border-top" : ""}
+                                  style={{ borderColor: "#e2e8f0" }}
+                                >
+                                  <summary
+                                    className="d-flex align-items-center justify-content-between px-3 py-3 bg-white"
+                                    style={{ cursor: "pointer", userSelect: "none", listStyle: "none" }}
+                                  >
+                                    <div className="d-flex align-items-center gap-2 overflow-hidden me-3">
+                                      <span
+                                        className="text-muted d-inline-flex align-items-center flex-shrink-0"
+                                        style={{ fontSize: "14px", lineHeight: 1 }}
+                                      >
+                                        ›
+                                      </span>
+                                      <span
+                                        className="fw-semibold flex-shrink-0"
+                                        style={{ fontSize: "12px", color: "#0284c7", letterSpacing: "0.2px" }}
+                                      >
+                                        CN-{String(idx + 1).padStart(2, "0")}
+                                      </span>
+                                      <span className="text-dark fw-medium text-truncate" style={{ fontSize: "13px" }}>
+                                        {cn.description || "-"}
+                                      </span>
+                                    </div>
+                                    <div className="d-flex align-items-center gap-3 flex-shrink-0">
+                                      <span className="text-muted text-nowrap" style={{ fontSize: "12px" }}>
+                                        {Number(cn.vat_percent ?? cn.vat ?? 0)}% VAT
+                                      </span>
+                                      <span className="fw-bold text-dark text-nowrap" style={{ fontSize: "13.5px", fontVariantNumeric: "tabular-nums" }}>
+                                        £{Number(cn.total_credit || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                      </span>
+                                      <div
+                                        className="d-inline-flex align-items-center gap-2"
+                                        onClick={(e) => {
+                                          e.preventDefault();
+                                          e.stopPropagation();
+                                        }}
+                                      >
+                                        <button
+                                          type="button"
+                                          className="d-inline-flex align-items-center justify-content-center"
+                                          onClick={() => handleEditIndependentCN(cn)}
+                                          title="Edit Credit Note"
                                           style={{
-                                            maxWidth: "100%",
-                                            color: cn.reference ? "#344767" : "#94a3b8",
+                                            width: "30px",
+                                            height: "30px",
+                                            minWidth: "30px",
+                                            minHeight: "30px",
+                                            padding: 0,
+                                            borderRadius: "50%",
+                                            backgroundColor: "#ffffff",
+                                            border: "1.5px solid #0d6efd",
+                                            color: "#0d6efd",
+                                            cursor: "pointer",
                                           }}
                                         >
-                                          {cn.reference || "—"}
+                                          <Pencil size={14} strokeWidth={2} style={{ width: "14px", height: "14px", flexShrink: 0 }} />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="d-inline-flex align-items-center justify-content-center"
+                                          onClick={() => handleDeleteIndependentCN(cn.id)}
+                                          title="Delete Credit Note"
+                                          style={{
+                                            width: "30px",
+                                            height: "30px",
+                                            minWidth: "30px",
+                                            minHeight: "30px",
+                                            padding: 0,
+                                            borderRadius: "50%",
+                                            backgroundColor: "#ffffff",
+                                            border: "1.5px solid #dc3545",
+                                            color: "#dc3545",
+                                            cursor: "pointer",
+                                          }}
+                                        >
+                                          <Trash2 size={14} strokeWidth={2} style={{ width: "14px", height: "14px", flexShrink: 0 }} />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  </summary>
+                                  <div className="border-top" style={{ borderColor: "#e2e8f0" }}>
+                                    <div className="row g-0 text-center border-bottom" style={{ backgroundColor: "#f8fafc", borderColor: "#e2e8f0" }}>
+                                      <div className="col-3 py-2 px-3 border-end" style={{ borderColor: "#e2e8f0" }}>
+                                        <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "10.5px", letterSpacing: "0.4px" }}>Units</div>
+                                        <div className="fw-bold text-dark mt-1" style={{ fontSize: "13px" }}>
+                                          {cn.units != null ? cn.units : "-"}
                                         </div>
-                                      </td>
-                                      <td className="py-2 text-center px-3 text-nowrap">
-                                        <div className="d-inline-flex align-items-center justify-content-center gap-2">
-                                          <button
-                                            type="button"
-                                            className="d-inline-flex align-items-center justify-content-center"
-                                            onClick={() => {
-                                              const esc = (s) =>
-                                                String(s || "—")
-                                                  .replace(/&/g, "&amp;")
-                                                  .replace(/</g, "&lt;")
-                                                  .replace(/>/g, "&gt;");
-                                              const totalFormatted = Number(cn.total_credit || 0).toLocaleString("en-GB", {
-                                                minimumFractionDigits: 2,
-                                                maximumFractionDigits: 2,
-                                              });
-                                              const valFormatted = Number(cn.value || 0).toLocaleString("en-GB", {
-                                                minimumFractionDigits: 2,
-                                                maximumFractionDigits: 2,
-                                              });
-                                              sweatalert.fire({
-                                                title: `<span style="font-size:18px;font-weight:700;color:#1e293b;">Credit Note Details</span>`,
-                                                width: 620,
-                                                html: `
-                                                  <div style="text-align:left;font-size:13.5px;color:#334155;">
-                                                    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px;">
-                                                      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;">
-                                                        <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px;">Units</div>
-                                                        <div style="font-size:14px;font-weight:700;color:#0f172a;">${esc(cn.units)}</div>
-                                                      </div>
-                                                      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;">
-                                                        <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px;">Value</div>
-                                                        <div style="font-size:14px;font-weight:700;color:#0f172a;">£${valFormatted}</div>
-                                                      </div>
-                                                      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;">
-                                                        <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px;">VAT</div>
-                                                        <div style="font-size:14px;font-weight:700;color:#0f172a;">${Number(cn.vat_percent ?? cn.vat ?? 0)}%</div>
-                                                      </div>
-                                                      <div style="background:#e0f2fe;border:1px solid #bae6fd;border-radius:8px;padding:10px 12px;">
-                                                        <div style="font-size:11px;color:#0369a1;text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px;">Total</div>
-                                                        <div style="font-size:14px;font-weight:700;color:#0c4a6e;">£${totalFormatted}</div>
-                                                      </div>
-                                                    </div>
-                                                    <div style="margin-bottom:14px;">
-                                                      <div style="font-size:12px;font-weight:600;color:#475569;margin-bottom:6px;">Description</div>
-                                                      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;max-height:140px;overflow-y:auto;line-height:1.55;white-space:pre-wrap;word-break:break-word;">${esc(cn.description)}</div>
-                                                    </div>
-                                                    <div>
-                                                      <div style="font-size:12px;font-weight:600;color:#475569;margin-bottom:6px;">Reference</div>
-                                                      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;max-height:120px;overflow-y:auto;line-height:1.55;white-space:pre-wrap;word-break:break-word;color:${cn.reference ? "#334155" : "#94a3b8"};">${esc(cn.reference)}</div>
-                                                    </div>
-                                                  </div>
-                                                `,
-                                                confirmButtonText: "Close",
-                                                confirmButtonColor: "#0070ba",
-                                              });
-                                            }}
-                                            title="View Credit Note"
-                                            style={{
-                                              width: "32px",
-                                              height: "32px",
-                                              minWidth: "32px",
-                                              minHeight: "32px",
-                                              padding: 0,
-                                              borderRadius: "50%",
-                                              backgroundColor: "#ffffff",
-                                              border: "1.5px solid #ffc107",
-                                              color: "#ffc107",
-                                              cursor: "pointer",
-                                            }}
-                                          >
-                                            <Eye size={16} strokeWidth={2} style={{ width: "16px", height: "16px", flexShrink: 0 }} />
-                                          </button>
-                                          <button
-                                            type="button"
-                                            className="d-inline-flex align-items-center justify-content-center"
-                                            onClick={() => handleEditIndependentCN(cn)}
-                                            title="Edit Credit Note"
-                                            style={{
-                                              width: "32px",
-                                              height: "32px",
-                                              minWidth: "32px",
-                                              minHeight: "32px",
-                                              padding: 0,
-                                              borderRadius: "50%",
-                                              backgroundColor: "#ffffff",
-                                              border: "1.5px solid #0d6efd",
-                                              color: "#0d6efd",
-                                              cursor: "pointer",
-                                            }}
-                                          >
-                                            <Pencil size={15} strokeWidth={2} style={{ width: "15px", height: "15px", flexShrink: 0 }} />
-                                          </button>
-                                          <button
-                                            type="button"
-                                            className="d-inline-flex align-items-center justify-content-center"
-                                            onClick={() => handleDeleteIndependentCN(cn.id)}
-                                            title="Delete Credit Note"
-                                            style={{
-                                              width: "32px",
-                                              height: "32px",
-                                              minWidth: "32px",
-                                              minHeight: "32px",
-                                              padding: 0,
-                                              borderRadius: "50%",
-                                              backgroundColor: "#ffffff",
-                                              border: "1.5px solid #dc3545",
-                                              color: "#dc3545",
-                                              cursor: "pointer",
-                                            }}
-                                          >
-                                            <Trash2 size={15} strokeWidth={2} style={{ width: "15px", height: "15px", flexShrink: 0 }} />
-                                          </button>
+                                      </div>
+                                      <div className="col-3 py-2 px-3 border-end" style={{ borderColor: "#e2e8f0" }}>
+                                        <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "10.5px", letterSpacing: "0.4px" }}>Value (£)</div>
+                                        <div className="fw-bold text-dark mt-1" style={{ fontSize: "13px" }}>
+                                          £{Number(cn.value || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                         </div>
-                                      </td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
+                                      </div>
+                                      <div className="col-3 py-2 px-3 border-end" style={{ borderColor: "#e2e8f0" }}>
+                                        <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "10.5px", letterSpacing: "0.4px" }}>VAT (%)</div>
+                                        <div className="fw-bold text-dark mt-1" style={{ fontSize: "13px" }}>
+                                          {Number(cn.vat_percent ?? cn.vat ?? 0)}%
+                                        </div>
+                                      </div>
+                                      <div className="col-3 py-2 px-3">
+                                        <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "10.5px", letterSpacing: "0.4px" }}>Total Credit (£)</div>
+                                        <div className="fw-bold text-dark mt-1" style={{ fontSize: "13px" }}>
+                                          £{Number(cn.total_credit || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <div className="p-3 d-flex flex-column gap-2 bg-white">
+                                      <div className="rounded-2 p-2 px-3" style={{ backgroundColor: "#f8fafc", border: "1px solid #e2e8f0" }}>
+                                        <div className="fw-semibold text-secondary mb-1" style={{ fontSize: "11.5px" }}>Description</div>
+                                        <div className="text-dark" style={{ fontSize: "13px", lineHeight: 1.55, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                                          {cn.description || "-"}
+                                        </div>
+                                      </div>
+                                      <div className="rounded-2 p-2 px-3" style={{ backgroundColor: "#f8fafc", border: "1px solid #e2e8f0" }}>
+                                        <div className="fw-semibold text-secondary mb-1" style={{ fontSize: "11.5px" }}>Reference</div>
+                                        <div className="text-dark" style={{ fontSize: "13px", lineHeight: 1.55, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                                          {cn.reference || "-"}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </details>
+                              ))}
                             </div>
                           </div>
                         )}
@@ -3925,6 +3997,10 @@ export const SubmitBilling = () => {
                           showExportButtons={false}
                           dense={true}
                           includeSno={true}
+                          onPaginationChange={(page, perPage) => {
+                            setIncompleteTablePage(page);
+                            setIncompleteTableRowsPerPage(perPage);
+                          }}
                           noDataText={loadingIncompleteJobs ? "Loading incomplete jobs..." : "No incomplete jobs found"}
                         />
                       </div>
