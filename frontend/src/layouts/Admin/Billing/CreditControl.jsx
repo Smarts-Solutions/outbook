@@ -809,18 +809,45 @@ const CreditControl = () => {
     },
     {
       name: "Credit Note Total Credit",
-      selector: (row) =>
-        row.credit_note?.total_credit != null ? parseFloat(row.credit_note.total_credit).toFixed(2) : "-",
+      selector: (row) => {
+        const cnArr = Array.isArray(row.calc_json?.independent_credit_notes) &&
+          row.calc_json.independent_credit_notes.length > 0
+          ? row.calc_json.independent_credit_notes
+          : row.credit_note
+            ? [row.credit_note]
+            : [];
+        if (cnArr.length === 0) return "-";
+        const total = cnArr.reduce((sum, cn) => sum + (Number(cn?.total_credit) || 0), 0);
+        return total.toFixed(2);
+      },
       sortable: true,
       minWidth: "180px",
-      cell: (row) =>
-        row.credit_note?.total_credit != null ? (
-          <span className="text-info fw-semibold">
-            £{parseFloat(row.credit_note.total_credit).toFixed(2)}
-          </span>
-        ) : (
-          <span className="text-muted">-</span>
-        ),
+      cell: (row) => {
+        const cnArr = Array.isArray(row.calc_json?.independent_credit_notes) &&
+          row.calc_json.independent_credit_notes.length > 0
+          ? row.calc_json.independent_credit_notes
+          : row.credit_note
+            ? [row.credit_note]
+            : [];
+        if (cnArr.length === 0 || cnArr[0]?.total_credit == null) {
+          return <span className="text-muted">-</span>;
+        }
+        const firstVal = parseFloat(cnArr[0].total_credit).toFixed(2);
+        const extraCount = cnArr.length - 1;
+        return (
+          <div className="d-flex flex-column align-items-start py-1">
+            <span className="text-info fw-semibold">£{firstVal}</span>
+            {extraCount > 0 && (
+              <span
+                className="badge bg-light text-secondary border mt-1"
+                style={{ fontSize: "10.5px", fontWeight: 600 }}
+              >
+                +{extraCount} more
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       name: "Credit Note Description",
@@ -1514,58 +1541,96 @@ const CreditControl = () => {
               );
             })()}
 
-            {/* Credit Note Details Box */}
-            <div className="mb-3">
-              <h6 className="fw-bold text-dark mb-2 fs-14">Credit Note Details</h6>
-              <div className="rounded border overflow-hidden">
-                <div className="row g-0 text-center border-bottom" style={{ backgroundColor: "#f1f5f9" }}>
-                  <div className="col-3 py-2 px-3 border-end">
-                    <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "11px" }}>Units</div>
-                    <div className="fw-bold text-dark mt-1" style={{ fontSize: "13.5px" }}>
-                      {viewDetailsModal.credit_note?.units != null ? viewDetailsModal.credit_note.units : "-"}
-                    </div>
-                  </div>
-                  <div className="col-3 py-2 px-3 border-end">
-                    <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "11px" }}>Value (£)</div>
-                    <div className="fw-bold text-dark mt-1" style={{ fontSize: "13.5px" }}>
-                      {viewDetailsModal.credit_note?.value != null
-                        ? `£${parseFloat(viewDetailsModal.credit_note.value).toFixed(2)}`
-                        : "-"}
-                    </div>
-                  </div>
-                  <div className="col-3 py-2 px-3 border-end">
-                    <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "11px" }}>VAT (%)</div>
-                    <div className="fw-bold text-dark mt-1" style={{ fontSize: "13.5px" }}>
-                      {viewDetailsModal.credit_note?.vat_percent != null
-                        ? `${viewDetailsModal.credit_note.vat_percent}%`
-                        : "-"}
-                    </div>
-                  </div>
-                  <div className="col-3 py-2 px-3">
-                    <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "11px" }}>Total Credit (£)</div>
-                    <div className="fw-bold text-info mt-1" style={{ fontSize: "14px" }}>
-                      {viewDetailsModal.credit_note?.total_credit != null
-                        ? `£${parseFloat(viewDetailsModal.credit_note.total_credit).toFixed(2)}`
-                        : "-"}
-                    </div>
+            {/* Credit Note Details Accordion */}
+            {(() => {
+              const cnArr = Array.isArray(viewDetailsModal.calc_json?.independent_credit_notes) &&
+                viewDetailsModal.calc_json.independent_credit_notes.length > 0
+                ? viewDetailsModal.calc_json.independent_credit_notes
+                : viewDetailsModal.calc_json?.independent_credit_note
+                  ? [viewDetailsModal.calc_json.independent_credit_note]
+                  : viewDetailsModal.credit_note
+                    ? [viewDetailsModal.credit_note]
+                    : [];
+              if (cnArr.length === 0) return null;
+              return (
+                <div className="mb-3">
+                  <h6 className="fw-bold text-dark mb-2 fs-14">
+                    Credit Note Details ({cnArr.length})
+                  </h6>
+                  <div className="rounded border overflow-hidden bg-white" style={{ borderColor: "#dee2e6" }}>
+                    {cnArr.map((cn, idx) => (
+                      <details
+                        key={cn?.id || idx}
+                        className={idx > 0 ? "border-top" : ""}
+                        style={{ borderColor: "#dee2e6" }}
+                      >
+                        <summary
+                          className="d-flex align-items-center justify-content-between px-3 py-2 bg-white"
+                          style={{ cursor: "pointer", userSelect: "none", listStyle: "none" }}
+                        >
+                          <div className="d-flex align-items-center gap-2 overflow-hidden me-3">
+                            <span
+                              className="text-secondary d-inline-flex align-items-center flex-shrink-0"
+                              style={{ fontSize: "13px", lineHeight: 1 }}
+                            >
+                              ▾
+                            </span>
+                            <span className="text-dark fw-normal text-truncate" style={{ fontSize: "13px" }}>
+                              {cn?.description || "-"}
+                            </span>
+                          </div>
+                          <span className="fw-bold text-dark flex-shrink-0" style={{ fontSize: "13px" }}>
+                            {cn?.total_credit != null ? `£${parseFloat(cn.total_credit).toFixed(2)}` : "-"}
+                          </span>
+                        </summary>
+                        <div className="border-top">
+                          <div className="row g-0 text-center border-bottom" style={{ backgroundColor: "#f1f5f9" }}>
+                            <div className="col-3 py-2 px-3 border-end">
+                              <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "11px" }}>Units</div>
+                              <div className="fw-bold text-dark mt-1" style={{ fontSize: "13px" }}>
+                                {cn?.units != null ? cn.units : "-"}
+                              </div>
+                            </div>
+                            <div className="col-3 py-2 px-3 border-end">
+                              <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "11px" }}>Value (£)</div>
+                              <div className="fw-bold text-dark mt-1" style={{ fontSize: "13px" }}>
+                                {cn?.value != null ? `£${parseFloat(cn.value).toFixed(2)}` : "-"}
+                              </div>
+                            </div>
+                            <div className="col-3 py-2 px-3 border-end">
+                              <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "11px" }}>VAT (%)</div>
+                              <div className="fw-bold text-dark mt-1" style={{ fontSize: "13px" }}>
+                                {cn?.vat_percent != null ? `${cn.vat_percent}%` : "-"}
+                              </div>
+                            </div>
+                            <div className="col-3 py-2 px-3">
+                              <div className="text-secondary text-uppercase fw-semibold" style={{ fontSize: "11px" }}>Total Credit (£)</div>
+                              <div className="fw-bold text-dark mt-1" style={{ fontSize: "13px" }}>
+                                {cn?.total_credit != null ? `£${parseFloat(cn.total_credit).toFixed(2)}` : "-"}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="p-3 d-flex flex-column gap-2 bg-white">
+                            <div className="rounded p-2 px-3" style={{ backgroundColor: "#f8fafc", border: "1px solid #e2e8f0" }}>
+                              <div className="fw-semibold text-secondary mb-1" style={{ fontSize: "11.5px" }}>Description</div>
+                              <div className="text-dark" style={{ fontSize: "13px", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                                {cn?.description || "-"}
+                              </div>
+                            </div>
+                            <div className="rounded p-2 px-3" style={{ backgroundColor: "#f8fafc", border: "1px solid #e2e8f0" }}>
+                              <div className="fw-semibold text-secondary mb-1" style={{ fontSize: "11.5px" }}>Reference</div>
+                              <div className="text-dark" style={{ fontSize: "13px", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                                {cn?.reference || "-"}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </details>
+                    ))}
                   </div>
                 </div>
-                <div className="p-3 d-flex flex-column gap-2 bg-white">
-                  <div className="rounded p-2 px-3" style={{ backgroundColor: "#f0f9ff", border: "1px solid #e0f2fe" }}>
-                    <div className="fw-bold text-info mb-1" style={{ fontSize: "12px" }}>Description:</div>
-                    <div className="text-dark" style={{ fontSize: "13px", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                      {viewDetailsModal.credit_note?.description || "-"}
-                    </div>
-                  </div>
-                  <div className="rounded p-2 px-3" style={{ backgroundColor: "#f8fafc", border: "1px solid #e2e8f0" }}>
-                    <div className="fw-bold text-secondary mb-1" style={{ fontSize: "12px" }}>Reference:</div>
-                    <div className="text-dark" style={{ fontSize: "13px", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                      {viewDetailsModal.credit_note?.reference || "-"}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+              );
+            })()}
 
             {/* Breakdown per model if structured */}
             {viewDetailsModal.calc_json && typeof viewDetailsModal.calc_json === "object" ? (
