@@ -474,41 +474,12 @@ export const SubmitBilling = () => {
   const [incompleteJobsList, setIncompleteJobsList] = useState([]);
   const [filterServices, setFilterServices] = useState([]);
   const [filterClients, setFilterClients] = useState(() => {
-    if (!editData) return [];
-    const clientMap = new Map();
-    const editJobs = [
-      ...(Array.isArray(editData?.calc_json?.selected_jobs) ? editData.calc_json.selected_jobs : []),
-      ...(Array.isArray(editData?.calc_json?.selected_incomplete_jobs) ? editData.calc_json.selected_incomplete_jobs : []),
-    ];
-    editJobs.forEach((j) => {
-      const cId = j?.client_id ?? j?.raw_job?.client_id;
-      const cName = j?.raw_job?.client_name ?? j?.client_name;
-      if (cId && cName && !clientMap.has(String(cId))) {
-        clientMap.set(String(cId), { value: cId, label: cName });
-      }
-    });
-    if (clientMap.size === 0 && editData?.client_id) {
-      clientMap.set(String(editData.client_id), {
-        value: editData.client_id,
-        label: editData.client_name || `Client #${editData.client_id}`,
-      });
-    }
-    return Array.from(clientMap.values());
+    const saved = editData?.calc_json?.filter_clients;
+    return Array.isArray(saved) ? saved : [];
   });
   const [filterIncompleteClients, setFilterIncompleteClients] = useState(() => {
-    if (!editData) return [];
-    const clientMap = new Map();
-    const editIncJobs = Array.isArray(editData?.calc_json?.selected_incomplete_jobs)
-      ? editData.calc_json.selected_incomplete_jobs
-      : [];
-    editIncJobs.forEach((j) => {
-      const cId = j?.client_id ?? j?.raw_job?.client_id;
-      const cName = j?.raw_job?.client_name ?? j?.client_name;
-      if (cId && cName && !clientMap.has(String(cId))) {
-        clientMap.set(String(cId), { value: cId, label: cName });
-      }
-    });
-    return Array.from(clientMap.values());
+    const saved = editData?.calc_json?.filter_incomplete_clients;
+    return Array.isArray(saved) ? saved : [];
   });
   const [selectedIncompleteJob, setSelectedIncompleteJob] = useState([]);
   const [loadingIncompleteJobs, setLoadingIncompleteJobs] = useState(false);
@@ -2465,6 +2436,8 @@ export const SubmitBilling = () => {
         grandTotal: netAmount,
         selected_clients: Array.isArray(selectedClient) ? selectedClient.map((c) => ({ value: c.value, label: c.label, client_id: c.client_id || c.value })) : [],
         filter_services: filterServices.map((s) => ({ value: s.value, label: s.label })),
+        filter_clients: filterClients.map((c) => ({ value: c.value, label: c.label })),
+        filter_incomplete_clients: filterIncompleteClients.map((c) => ({ value: c.value, label: c.label })),
         selected_services:
           filterServices.length > 0
             ? filterServices.map((s) => ({ value: s.value, label: s.label }))
